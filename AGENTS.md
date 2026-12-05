@@ -30,6 +30,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | 目的 | 読む doc |
 | --- | --- |
 | **いまどこまで出来ていて、次に何をするか**（引き継ぎはまずここ） | `docs/STATUS.md`（残作業の一覧は GitHub Issues。`gh issue list --label P0`） |
+| **公開までの計画（Cloudflare 移行・食べチョク型・規約）** | `docs/LAUNCH_PLAN.md` |
 | **オーナーの決定と理由・まだ決まっていない論点** | `docs/DECISIONS.md`（決定の原本は Issue のコメント） |
 | 全体構成・ディレクトリ・レイヤ責務・設計判断（ADR）・SEO | `docs/ARCHITECTURE.md` |
 | UI / デザイントークン / コピーのトーン | `docs/DESIGN.md` |
