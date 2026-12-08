@@ -108,6 +108,15 @@ export const farms = pgTable(
     city: text("city").notNull().default("南あわじ市"),
     addressLine: text("address_line").notNull().default(""),
     phone: text("phone").notNull().default(""),
+    /**
+     * 特定商取引法の表記（生産者が売主。docs/DECISIONS.md §1.8）。空なら農園名を販売事業者名に使う。
+     * 住所・電話は discloseOnRequest のとき「請求があれば遅滞なく開示」と出し、開示請求は運営が取り次ぐ
+     */
+    sellerName: text("seller_name").notNull().default(""),
+    sellerEmail: text("seller_email").notNull().default(""),
+    discloseOnRequest: boolean("disclose_on_request").notNull().default(false),
+    /** 返品・交換についての生産者ごとの補足（共通のキャンセル方針の後ろに出す） */
+    returnPolicyNote: text("return_policy_note").notNull().default(""),
     heroImage: text("hero_image"),
     avatarImage: text("avatar_image"),
     gallery: jsonb("gallery").$type<string[]>().notNull().default([]),

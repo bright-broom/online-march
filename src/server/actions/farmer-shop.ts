@@ -8,7 +8,7 @@ import { farms } from "@/db/schema";
 import { tags } from "@/lib/cache-tags";
 import { addDays, toYmd } from "@/lib/dates";
 import { features } from "@/lib/env";
-import { farmPauseSchema, shippingSettingsSchema, shopFormSchema, farmInvoiceNumberSchema } from "@/lib/validators/farmer";
+import { farmPauseSchema, farmSellerInfoSchema, shippingSettingsSchema, shopFormSchema, farmInvoiceNumberSchema } from "@/lib/validators/farmer";
 import { bankAccountSchema } from "@/lib/validators/bank-account";
 import { assertFarm } from "@/server/auth/guards";
 import { saveBankAccount } from "@/server/services/bank-account";
@@ -48,6 +48,21 @@ export async function saveFarmInvoiceNumber(_prev: unknown, formData: FormData):
     await db.update(farms).set({ invoiceRegistrationNumber: invoiceRegistrationNumber || null }).where(eq(farms.id, farm.id));
     refresh();
   }, "登録番号を保存しました");
+}
+
+/**
+ * 販売者情報（特定商取引法の表記。生産者が売主）。表記はお客さまの公開ページに出るので、農園の公開情報と同じ権限（"shop"）。
+ * 住所・電話はショップページの値を使う（ここでは「載せるか、請求により開示か」だけを選ぶ）。
+ */
+export async function saveFarmSellerInfo(_prev: unknown, formData: FormData): Promise<ActionResult> {
+  return runAction(async () => {
+    const { farm } = await assertFarm("shop");
+    const data = parseInput(farmSellerInfoSchema, formToObject(formData));
+    await db.update(farms).set(data).where(eq(farms.id, farm.id));
+    updateTag(tags.farm(farm.id));
+    updateTag(tags.farms);
+    refresh();
+  }, "販売者情報を保存しました");
 }
 
 /** 出荷・配送設定. */

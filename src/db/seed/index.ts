@@ -111,6 +111,9 @@ export async function seed(db: Database, now: Date) {
         city: f.city,
         addressLine: f.addressLine,
         phone: "0799-00-0000",
+        // デモの住所・電話は架空なので、公開ページには載せない（請求により開示）
+        sellerEmail: `${f.slug}@example.jp`,
+        discloseOnRequest: true,
         heroImage: imageUrl(f.hero),
         avatarImage: imageUrl(f.avatar),
         gallery: f.gallery.map(imageUrl),

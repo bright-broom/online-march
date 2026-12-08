@@ -3,6 +3,7 @@ import Link from "next/link";
 import { RatingSummary } from "@/components/common/rating";
 import { Button } from "@/components/ui/button";
 import { routes } from "@/config/nav";
+import { sellerDisclosureCopy } from "@/config/seller";
 import type { ProductDetailDTO } from "@/server/queries/catalog";
 import { FarmAvatar } from "../farm-card";
 import { FollowButton } from "../follow-button";
@@ -30,6 +31,12 @@ export function FarmMiniCard({ farm }: { farm: ProductDetailDTO["farm"] }) {
           </Link>
         </Button>
       </div>
+      <p className="text-muted-foreground mt-4 border-t pt-3 text-[11px] leading-relaxed">
+        この商品の販売事業者は{farm.name}です。
+        <Link href={routes.farmTokushoho(farm.slug)} className="hover:text-primary ml-1 underline underline-offset-2">
+          {sellerDisclosureCopy.pageTitle}
+        </Link>
+      </p>
     </aside>
   );
 }

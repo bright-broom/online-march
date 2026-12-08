@@ -8,6 +8,7 @@ import { EmailSettings } from "@/components/account/email-settings";
 import { ProfileForm } from "@/components/account/profile-form";
 import { SignOutButton } from "@/components/account/sign-out-button";
 import { LeaveStaffButton } from "@/components/farmer/staff/leave-staff-button";
+import { SellerInfoCard } from "@/components/farmer/shop/seller-info-card";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,6 +16,7 @@ import { canFarm, farmAccessMeta } from "@/config/farm-staff";
 import { routes } from "@/config/nav";
 import { siteConfig } from "@/config/site";
 import { formatDate } from "@/lib/format";
+import { missingSellerFields } from "@/lib/seller-disclosure";
 import { requireFarm } from "@/server/auth/guards";
 import { getProfile } from "@/server/queries/account";
 
@@ -69,6 +71,19 @@ export default async function FarmerAccountPage() {
               </Button>
             </CardContent>
           </Card>
+        )}
+        {canFarm(access, "shop") && (
+          <SellerInfoCard
+            farmSlug={farm.slug}
+            isPublic={farm.status === "active"}
+            missing={missingSellerFields(farm)}
+            initial={{
+              sellerName: farm.sellerName,
+              sellerEmail: farm.sellerEmail,
+              discloseOnRequest: farm.discloseOnRequest,
+              returnPolicyNote: farm.returnPolicyNote,
+            }}
+          />
         )}
         <Card>
           <CardHeader>

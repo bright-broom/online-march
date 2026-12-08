@@ -1,4 +1,5 @@
 import "server-only";
+import type { SellerDisclosureInput } from "@/lib/seller-disclosure";
 import { and, asc, desc, eq, gte, ilike, inArray, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { REMOVED_VARIANT_SORT, catalogLimits, priceRanges, type ProductSort } from "@/config/catalog";
@@ -524,6 +525,48 @@ export async function getFarmBySlug(slug: string): Promise<FarmDetailDTO | null>
   if (!r) return null;
   cacheTag(tags.farm(r.id), tags.farmProducts(r.id));
   return { ...r, productCount: Number(r.productCount), updatedAt: r.updatedAt.toISOString() };
+}
+
+/** 生産者ごとの特定商取引法の表記（公開中の農園だけ）。組み立ては lib/seller-disclosure.ts */
+export async function getFarmSellerDisclosure(slug: string): Promise<(SellerDisclosureInput & { id: string; slug: string }) | null> {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(tags.farms);
+  const [r] = await db
+    .select({
+      id: farms.id,
+      slug: farms.slug,
+      name: farms.name,
+      sellerName: farms.sellerName,
+      representative: farms.representative,
+      postalCode: farms.postalCode,
+      prefecture: farms.prefecture,
+      city: farms.city,
+      addressLine: farms.addressLine,
+      phone: farms.phone,
+      sellerEmail: farms.sellerEmail,
+      discloseOnRequest: farms.discloseOnRequest,
+      leadTimeDays: farms.leadTimeDays,
+      returnPolicyNote: farms.returnPolicyNote,
+    })
+    .from(farms)
+    .where(and(eq(farms.slug, slug), eq(farms.status, "active")))
+    .limit(1);
+  if (!r) return null;
+  cacheTag(tags.farm(r.id));
+  return r;
+}
+
+/** 公開中の農園の販売事業者名（運営の「特定商取引法に基づく表記」から各生産者の表記へ案内する一覧） */
+export async function getSellerDirectory(): Promise<{ slug: string; name: string; sellerName: string }[]> {
+  "use cache";
+  cacheLife("catalog");
+  cacheTag(tags.farms);
+  return db
+    .select({ slug: farms.slug, name: farms.name, sellerName: farms.sellerName })
+    .from(farms)
+    .where(eq(farms.status, "active"))
+    .orderBy(asc(farms.name));
 }
 
 export async function getPublicFarmSlugs(): Promise<{ slug: string; updatedAt: string }[]> {

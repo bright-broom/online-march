@@ -47,6 +47,11 @@ export const routes = {
   product: (slug: string) => `/products/${slug}`,
   farms: "/farms",
   farm: (slug: string) => `/farms/${slug}`,
+  /** 生産者ごとの特定商取引法に基づく表記（売主は各生産者） */
+  farmTokushoho: (slug: string) => `/farms/${slug}/tokushoho`,
+  /** お問い合わせ・運営への報告・販売者情報の開示請求（取引DPF法。app/(shop)/contact） */
+  contact: "/contact",
+  contactAbout: (topic: string, q: Record<string, string> = {}) => `/contact?${new URLSearchParams({ topic, ...q }).toString()}`,
   cart: "/cart",
   checkout: "/checkout",
   checkoutSuccess: "/checkout/success",
@@ -62,7 +67,7 @@ export const routes = {
   resetPassword: "/reset-password",
   twoFactor: "/two-factor",
   twoFactorSetup: "/two-factor/setup",
-  legal: { tokushoho: "/legal/tokushoho", terms: "/legal/terms", privacy: "/legal/privacy" },
+  legal: { tokushoho: "/legal/tokushoho", operator: "/legal/operator", terms: "/legal/terms", privacy: "/legal/privacy" },
   mypage: {
     root: "/mypage",
     orders: "/mypage/orders",
@@ -160,6 +165,7 @@ export const footerNav: NavGroup[] = [
     title: "運営について",
     items: [
       { title: "特定商取引法に基づく表記", href: routes.legal.tokushoho },
+      { title: "運営者情報", href: routes.legal.operator },
       { title: "利用規約", href: routes.legal.terms },
       { title: "プライバシーポリシー", href: routes.legal.privacy },
     ],

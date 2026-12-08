@@ -148,6 +148,13 @@
       "when": 1796717054484,
       "tag": "0020_db_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796727382095,
+      "tag": "0021_farm_seller_info",
+      "breakpoints": true
     }
   ]
 }
