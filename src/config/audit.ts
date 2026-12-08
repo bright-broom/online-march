@@ -26,6 +26,7 @@ export const auditActions = {
   "announcement.save": "お知らせの作成・編集",
   "announcement.published": "お知らせの公開・非公開",
   "announcement.delete": "お知らせの削除",
+  "inquiry.close": "お問い合わせの対応済み・再開",
 } as const;
 
 export type AuditAction = keyof typeof auditActions;

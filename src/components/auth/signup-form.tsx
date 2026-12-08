@@ -12,6 +12,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Spinner } from "@/components/ui/spinner";
 import { roleHome, routes } from "@/config/nav";
 import { signUp } from "@/lib/auth-client";
+import { withTermsConsent } from "@/lib/consent";
 import { fieldErrorsOf, signupSchema } from "@/lib/validators/account";
 import { authErrorMessage, safeNext } from "./auth-utils";
 import { PasswordInput } from "./password-input";
@@ -37,7 +38,7 @@ export function SignupForm() {
     setErrors({});
     setFormError(null);
     start(async () => {
-      const { error } = await signUp.email({ name: parsed.data.name, email: parsed.data.email, password: parsed.data.password });
+      const { error } = await signUp.email(withTermsConsent({ name: parsed.data.name, email: parsed.data.email, password: parsed.data.password }));
       if (error) {
         setFormError(authErrorMessage(error));
         return;

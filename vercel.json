@@ -29,10 +29,6 @@
       "schedule": "30 17 * * *"
     },
     {
-      "path": "/api/cron/compare-prices",
-      "schedule": "45 19 * * *"
-    },
-    {
       "path": "/api/cron/cleanup-logs",
       "schedule": "0 18 * * *"
     }

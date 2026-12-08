@@ -17,6 +17,8 @@ import { ReviewsBlock, ReviewsSkeleton } from "@/components/shop/reviews";
 import { absUrl } from "@/components/shop/seo";
 import { images } from "@/config/images";
 import { routes, shopNav } from "@/config/nav";
+import { inquiryTopics } from "@/config/inquiry";
+import { sellerDisclosureCopy } from "@/config/seller";
 import { carriers } from "@/config/shipping";
 import { formatRating } from "@/lib/format";
 import { getFarmBySlug, getFarmProducts, getFarmReviews, getPublicFarmSlugs } from "@/server/queries/catalog";
@@ -152,7 +154,17 @@ export default async function FarmPage({ params }: PageProps<"/farms/[slug]">) {
                 ))}
               </div>
             )}
-            <p className="text-muted-foreground mt-8 text-xs">代表：{farm.representative}</p>
+            <p className="text-muted-foreground mt-8 text-xs">
+              代表：{farm.representative}
+              <span aria-hidden className="mx-2">・</span>
+              <Link href={routes.farmTokushoho(farm.slug)} className="hover:text-primary underline-offset-4 hover:underline">
+                {sellerDisclosureCopy.pageTitle}
+              </Link>
+              <span aria-hidden className="mx-2">・</span>
+              <Link href={routes.contactAbout("report_farm", { farm: farm.slug })} className="hover:text-primary underline-offset-4 hover:underline">
+                {inquiryTopics.report_farm.label}
+              </Link>
+            </p>
           </div>
           {farm.gallery.length > 0 && (
             <ul className="grid grid-cols-2 gap-3 self-start">

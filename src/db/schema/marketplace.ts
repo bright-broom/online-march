@@ -108,6 +108,15 @@ export const farms = pgTable(
     city: text("city").notNull().default("南あわじ市"),
     addressLine: text("address_line").notNull().default(""),
     phone: text("phone").notNull().default(""),
+    /**
+     * 特定商取引法の表記（生産者が売主。docs/DECISIONS.md §1.8）。空なら農園名を販売事業者名に使う。
+     * 住所・電話は discloseOnRequest のとき「請求があれば遅滞なく開示」と出し、開示請求は運営が取り次ぐ
+     */
+    sellerName: text("seller_name").notNull().default(""),
+    sellerEmail: text("seller_email").notNull().default(""),
+    discloseOnRequest: boolean("disclose_on_request").notNull().default(false),
+    /** 返品・交換についての生産者ごとの補足（共通のキャンセル方針の後ろに出す） */
+    returnPolicyNote: text("return_policy_note").notNull().default(""),
     heroImage: text("hero_image"),
     avatarImage: text("avatar_image"),
     gallery: jsonb("gallery").$type<string[]>().notNull().default([]),
@@ -520,6 +529,8 @@ export const payouts = pgTable(
     commission: integer("commission").notNull(),
     /** refunds of already-settled farm orders, deducted from this payout (>= 0) */
     refundAdjustment: integer("refund_adjustment").notNull().default(0),
+    /** チャージバックで運営が負けた分のうち、この農園の負担として差し引いた額（>= 0, Phase 5 ⑦, dispute_deductions） */
+    disputeAdjustment: integer("dispute_adjustment").notNull().default(0),
     amount: integer("amount").notNull(),
     orderCount: integer("order_count").notNull(),
     status: payoutStatus("status").notNull().default("pending"),
@@ -535,6 +546,7 @@ export const payouts = pgTable(
     index("payouts_farm_idx").on(t.farmId),
     index("payouts_status_scheduled_idx").on(t.status, t.scheduledFor),
     check("payouts_refund_adj_nonneg_chk", sql`${t.refundAdjustment} >= 0`),
+    check("payouts_dispute_adj_nonneg_chk", sql`${t.disputeAdjustment} >= 0`),
     check("payouts_order_count_nonneg_chk", sql`${t.orderCount} >= 0`),
   ],
 );
@@ -831,3 +843,113 @@ export type ShipmentEventType = (typeof shipmentEventType.enumValues)[number];
 export type PayoutStatus = (typeof payoutStatus.enumValues)[number];
 export type AdminAuditLog = typeof adminAuditLogs.$inferSelect;
 export type NotificationType = (typeof notificationType.enumValues)[number];
+
+/* ─────────────── inquiries (お問い合わせ・運営への報告・開示請求。取引DPF法) ─────────────── */
+
+/**
+ * general: お問い合わせ / report_product・report_farm: 運営への報告（取引DPF法 4条の申出）/
+ * disclosure_farm: 販売者情報の開示請求（特商法の「請求により開示」・取引DPF法 5条）/ disclosure_operator: 運営者情報の開示請求
+ */
+export const inquiryTopic = pgEnum("inquiry_topic", ["general", "report_product", "report_farm", "disclosure_farm", "disclosure_operator"]);
+export const inquiryStatus = pgEnum("inquiry_status", ["open", "closed"]);
+
+export const inquiries = pgTable(
+  "inquiries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    topic: inquiryTopic("topic").notNull(),
+    status: inquiryStatus("status").notNull().default("open"),
+    /** ログインして送った場合だけ。退会しても問い合わせの記録は残す */
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    name: text("name").notNull(),
+    email: text("email").notNull(),
+    body: text("body").notNull(),
+    farmId: uuid("farm_id").references(() => farms.id, { onDelete: "set null" }),
+    productId: uuid("product_id").references(() => products.id, { onDelete: "set null" }),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    closedBy: text("closed_by").references(() => user.id, { onDelete: "set null" }),
+    /** 対応のメモ（運営だけが見る） */
+    note: text("note").notNull().default(""),
+    createdAt,
+  },
+  (t) => [index("inquiries_status_created_idx").on(t.status, t.createdAt), index("inquiries_farm_idx").on(t.farmId)],
+);
+
+export type InquiryTopic = (typeof inquiryTopic.enumValues)[number];
+export type Inquiry = typeof inquiries.$inferSelect;
+
+/**
+ * 規約への同意の記録（Phase 5 ⑥, docs/LAUNCH_PLAN.md）。どの版（config/content.ts の legalContent[doc].updatedAt）に、
+ * いつ・どの場面で同意したか。会員登録・注文ごと・出店申請・規約改定後の再同意で1行ずつ足す（書き換えない）。
+ * 退会したら本人のデータとして消える（cascade）。
+ */
+export const legalDocument = pgEnum("legal_document", ["terms", "privacy"]);
+export const consentContext = pgEnum("consent_context", ["signup", "order", "farm_application", "reconsent"]);
+export const termsConsents = pgTable(
+  "terms_consents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    document: legalDocument("document").notNull(),
+    version: text("version").notNull(),
+    context: consentContext("context").notNull(),
+    /** 注文時の同意なら、その注文（どの版の規約で売買したかを後から引ける） */
+    orderId: uuid("order_id").references(() => orders.id, { onDelete: "set null" }),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("terms_consents_user_doc_idx").on(t.userId, t.document, t.acceptedAt), index("terms_consents_order_idx").on(t.orderId)],
+);
+export type LegalDocument = (typeof legalDocument.enumValues)[number];
+export type ConsentContext = (typeof consentContext.enumValues)[number];
+
+/**
+ * チャージバック（Phase 5 ⑦）。お客さまがカード会社に支払いの異議を申し立てると Stripe が charge.dispute.* を送る。
+ * 届いたら運営に通知し、運営が負けた（status=lost）ときは、その注文の生産者ごとに負担額（dispute_deductions）を作り、
+ * 次の月次精算（close-payouts）で差し引く。異議の手数料は運営の負担（docs/PAYMENTS.md）。
+ */
+export const paymentDisputes = pgTable(
+  "payment_disputes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    stripeDisputeId: text("stripe_dispute_id").notNull(),
+    amount: integer("amount").notNull(),
+    reason: text("reason").notNull().default(""),
+    /** Stripe の status（warning_needs_response / needs_response / under_review / won / lost など）をそのまま */
+    status: text("status").notNull(),
+    evidenceDueBy: timestamp("evidence_due_by", { withTimezone: true }),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    createdAt,
+  },
+  (t) => [uniqueIndex("payment_disputes_stripe_uq").on(t.stripeDisputeId), index("payment_disputes_order_idx").on(t.orderId)],
+);
+
+/** 負けたチャージバックの、出荷単位ごとの生産者の負担。payoutId は差し引いた精算（まだなら null） */
+export const disputeDeductions = pgTable(
+  "dispute_deductions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    disputeId: uuid("dispute_id")
+      .notNull()
+      .references(() => paymentDisputes.id, { onDelete: "cascade" }),
+    farmId: uuid("farm_id")
+      .notNull()
+      .references(() => farms.id, { onDelete: "restrict" }),
+    farmOrderId: uuid("farm_order_id")
+      .notNull()
+      .references(() => farmOrders.id, { onDelete: "cascade" }),
+    amount: integer("amount").notNull(),
+    payoutId: uuid("payout_id").references(() => payouts.id, { onDelete: "set null" }),
+    createdAt,
+  },
+  (t) => [
+    uniqueIndex("dispute_deductions_dispute_fo_uq").on(t.disputeId, t.farmOrderId),
+    index("dispute_deductions_farm_payout_idx").on(t.farmId, t.payoutId),
+    check("dispute_deductions_amount_pos_chk", sql`${t.amount} > 0`),
+  ],
+);
+export type PaymentDispute = typeof paymentDisputes.$inferSelect;

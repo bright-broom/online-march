@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { withTermsConsent } from "@/lib/consent";
 
 vi.mock("next/cache", () => ({ revalidateTag: vi.fn(), updateTag: vi.fn(), cacheTag: vi.fn(), cacheLife: vi.fn() }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ set: vi.fn(), get: vi.fn(), getAll: () => [] }), headers: async () => new Headers() }));
@@ -29,7 +30,7 @@ beforeEach(() => sendEmail.mockClear());
 
 describe("パスワード再設定", () => {
   it("メールのリンクで新しいパスワードを設定でき、古いパスワードは使えなくなる", async () => {
-    await auth.api.signUpEmail({ body: { email, password: oldPassword, name: "再設定 テスト" }, headers: headers() });
+    await auth.api.signUpEmail({ body: withTermsConsent({ email, password: oldPassword, name: "再設定 テスト" }), headers: headers() });
     sendEmail.mockClear();
 
     await request(email);

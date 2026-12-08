@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { cultivationMethods, type CultivationKey } from "@/config/catalog";
+import { consentCopy } from "@/config/consent";
 import { prefectures } from "@/config/shipping";
 
 const cultivationKeys = Object.keys(cultivationMethods) as [CultivationKey, ...CultivationKey[]];
@@ -29,6 +30,8 @@ export const farmApplicationSchema = z.object({
     .min(30, "30文字以上でご記入ください")
     .max(2000, "2000文字以内で入力してください"),
   cultivationMethods: z.array(z.enum(cultivationKeys)).max(cultivationKeys.length).default([]),
+  /** 規約への同意（Phase 5 ⑥）。チェックボックスは送ると "on" */
+  agreeTerms: z.literal("on", { error: consentCopy.required }),
 });
 
 export type FarmApplicationInput = z.infer<typeof farmApplicationSchema>;

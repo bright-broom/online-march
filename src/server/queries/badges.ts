@@ -2,7 +2,7 @@ import "server-only";
 import { and, count, eq, inArray, isNull, ne } from "drizzle-orm";
 import type { NavItem } from "@/config/nav";
 import { db } from "@/db";
-import { farmOrders, farms, messages, notifications } from "@/db/schema";
+import { farmOrders, farms, inquiries, messages, notifications } from "@/db/schema";
 import type { SessionUser } from "@/server/auth/session";
 
 export type BadgeCounts = Partial<Record<NonNullable<NavItem["badge"]>, number>>;
@@ -25,6 +25,8 @@ export async function getBadgeCounts(user: SessionUser, farmId?: string): Promis
   if (user.role === "admin") {
     const [p] = await db.select({ n: count() }).from(farms).where(eq(farms.status, "pending"));
     out.pendingFarms = p.n;
+    const [q] = await db.select({ n: count() }).from(inquiries).where(eq(inquiries.status, "open"));
+    out.openInquiries = q.n;
   }
   return out;
 }

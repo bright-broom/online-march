@@ -5,6 +5,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { twoFactor } from "better-auth/plugins";
+import { consentCopy } from "@/config/consent";
 import { userModerationCopy } from "@/config/content";
 import { isDemoEmail } from "@/config/demo";
 import { siteConfig } from "@/config/site";
@@ -13,6 +14,7 @@ import { account, rateLimit, session, twoFactor as twoFactorTable, user, verific
 import { env, features, siteUrl } from "@/lib/env";
 import { sendEmail } from "@/server/services/email";
 import { emailTemplates } from "@/server/services/email/templates";
+import { recordConsent } from "@/server/services/consents";
 
 const vercelOrigins = [process.env.VERCEL_URL, process.env.VERCEL_BRANCH_URL, process.env.VERCEL_PROJECT_PRODUCTION_URL]
   .filter(Boolean)
@@ -108,6 +110,14 @@ export const auth = betterAuth({
    * ログインの入口がどれでもここを通る。停止した時点のセッションは運営の操作（setUserSuspended）で消す。
    */
   databaseHooks: {
+    // 会員登録＝規約への同意（Phase 5 ⑥）。登録の入口（/sign-up/email）は同意なしだと下の hooks.before で断る
+    user: {
+      create: {
+        after: async (u) => {
+          await recordConsent({ userId: u.id, context: "signup" });
+        },
+      },
+    },
     session: {
       create: {
         before: async (s) => {
@@ -136,6 +146,8 @@ export const auth = betterAuth({
         const s = await getSessionFromCtx(ctx);
         if (s && isDemoEmail(s.user.email)) throw new APIError("FORBIDDEN", { message: "デモアカウントのメールアドレスは変更できません" });
       }
+      // 規約に同意していない会員登録は受け付けない（フォームを通らない直接の呼び出しも）。同意の記録は databaseHooks.user.create
+      if (ctx.path === "/sign-up/email" && ctx.body?.agreeTerms !== true) throw new APIError("BAD_REQUEST", { message: consentCopy.required });
       if (features.demo) return;
       const email = typeof ctx.body?.email === "string" ? ctx.body.email : "";
       if (email && isDemoEmail(email)) {

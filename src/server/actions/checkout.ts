@@ -7,6 +7,8 @@ import { db } from "@/db";
 import { addresses, orders, type AddressSnapshot, type Carrier } from "@/db/schema";
 import { tags } from "@/lib/cache-tags";
 import { features } from "@/lib/env";
+import { consentCopy } from "@/config/consent";
+import { recordConsent, needsConsent } from "@/server/services/consents";
 import { abandonCheckoutSchema, checkoutQuoteSchema, confirmCheckoutSchema, placeOrderSchema, type CheckoutQuoteInput, type PlaceOrderInput } from "@/lib/validators/checkout";
 import { rateLimits } from "@/config/rate-limits";
 import { assertUser } from "@/server/auth/guards";
@@ -135,6 +137,11 @@ export async function placeOrder(input: PlaceOrderInput): Promise<ActionResult<{
       throw new ActionError("ただいまメンテナンス中のため、ご注文を受け付けていません。しばらくしてから再度お試しください。");
     }
 
+    // 0. 規約への同意（Phase 5 ⑥）: 現在の版にまだ同意していない（初めて・改定後）なら、同意欄にチェックが要る
+    if (!data.agreeTerms && (await needsConsent(me.id))) {
+      throw new ActionError(consentCopy.required, { agreeTerms: [consentCopy.required] });
+    }
+
     // 1. resolve address (saved addresses are scoped to the user)
     let address: AddressSnapshot;
     if (data.addressId) {
@@ -187,6 +194,9 @@ export async function placeOrder(input: PlaceOrderInput): Promise<ActionResult<{
       paymentProvider: features.stripe ? "stripe" : "demo",
       now,
     });
+
+    // どの版の規約でこの注文（売買）をしたかを残す
+    await recordConsent({ userId: me.id, context: "order", orderId: order.id, now });
 
     // 4. optionally remember the new address
     if (!data.addressId && data.saveAddress && data.newAddress) {

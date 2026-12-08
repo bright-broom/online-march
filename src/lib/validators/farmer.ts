@@ -230,3 +230,14 @@ export const farmInvoiceNumberSchema = z.object({
     .transform((v) => v.normalize("NFKC").replace(/[\s-]/g, "").toUpperCase())
     .refine((v) => v === "" || invoiceRegistrationNumberPattern.test(v), "登録番号は T から始まる14文字（T＋13桁の数字）で入力してください"),
 });
+
+/** 販売者情報（特定商取引法の表記。売主は生産者。config/seller.ts） */
+export const farmSellerInfoSchema = z.object({
+  sellerName: z.string().trim().max(60, "60文字以内で入力してください").default(""),
+  sellerEmail: z.string().trim().min(1, "連絡用のメールアドレスを入力してください").email("メールアドレスの形式で入力してください").max(120),
+  discloseOnRequest: z
+    .union([z.literal("on"), z.literal("true"), z.literal("false"), z.literal("")])
+    .optional()
+    .transform((v) => v === "on" || v === "true"),
+  returnPolicyNote: z.string().trim().max(500, "500文字以内で入力してください").default(""),
+});

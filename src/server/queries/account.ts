@@ -1,4 +1,6 @@
 import "server-only";
+import { comparePricePolicy } from "@/config/catalog";
+import { consentStatus } from "@/server/services/consents";
 import { and, count, desc, eq, inArray, isNull, ne, sql, sum } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { db } from "@/db";
@@ -273,11 +275,12 @@ export async function getOrderSummary(userId: string, orderId: string) {
       farmOrders: {
         columns: {
           id: true, code: true, status: true, estimatedDeliveryDate: true, shipByDate: true, carrier: true, refundedAt: true, refundAmount: true,
-          shippingFee: true, discount: true,
+          shippingFee: true, discount: true, subtotal: true,
         },
         orderBy: (t, { asc }) => asc(t.code),
         with: {
-          farm: { columns: { name: true, slug: true } },
+          // 領収書は生産者ごと（売主は生産者）。発行者の名前・連絡先・登録番号
+          farm: { columns: { name: true, slug: true, sellerName: true, sellerEmail: true, invoiceRegistrationNumber: true } },
           items: { columns: { id: true, productName: true, variantLabel: true, quantity: true, imageUrl: true, lineTotal: true, unitPrice: true, taxRate: true } },
         },
       },
@@ -322,7 +325,7 @@ export async function listFavoriteProducts(userId: string) {
       imageAlt: img?.alt || r.name,
       // 通常価格は販売の記録で確かめた値だけ（#11）
       variant: v
-        ? { id: v.id, label: v.label, price: v.price, compareAtPrice: v.displayCompareAtPrice, stock: v.stock, weightGrams: v.weightGrams }
+        ? { id: v.id, label: v.label, price: v.price, compareAtPrice: comparePricePolicy.enabled ? v.displayCompareAtPrice : null, stock: v.stock, weightGrams: v.weightGrams }
         : null,
       purchasable: r.status === "active" && !!v && v.stock > 0,
     };
@@ -459,4 +462,9 @@ export async function getProfile(userId: string) {
     .from(user)
     .where(eq(user.id, userId));
   return row ?? null;
+}
+
+/** 規約への同意の状態（Phase 5 ⑥, 注文画面の同意欄）。本人のログインごとに変わるのでキャッシュしない */
+export async function getConsentStatus(userId: string) {
+  return consentStatus(userId);
 }

@@ -45,6 +45,8 @@ export const placeOrderSchema = z.object({
   gift: giftSchema.nullish(),
   note: z.string().trim().max(giftLimits.noteMax, `備考は${giftLimits.noteMax}文字以内で入力してください`).default(""),
   couponCode: couponCodeSchema.nullish(),
+  /** 規約への同意（Phase 5 ⑥）。現在の版に同意していない人は true でないと注文できない（server/actions/checkout.ts） */
+  agreeTerms: z.boolean().default(false),
 }).refine((v) => v.addressId || v.newAddress, { path: ["address"], message: "お届け先を選択してください" });
 export type PlaceOrderInput = z.input<typeof placeOrderSchema>;
 

@@ -148,6 +148,34 @@
       "when": 1796717054484,
       "tag": "0020_db_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796727382095,
+      "tag": "0021_farm_seller_info",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796727731127,
+      "tag": "0022_inquiries",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796728454977,
+      "tag": "0023_terms_consents",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796728890081,
+      "tag": "0024_payment_disputes",
+      "breakpoints": true
     }
   ]
 }

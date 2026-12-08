@@ -1,12 +1,13 @@
 import "server-only";
 import { and, desc, eq, inArray, isNotNull, isNull, lt, lte, or } from "drizzle-orm";
 import { comparePricePolicy } from "@/config/catalog";
+import { disputeCopy } from "@/config/payments";
 import { feeConfig } from "@/config/fees";
 import { opsConfig } from "@/config/ops";
 import { routes } from "@/config/nav";
 import { shippingPolicy } from "@/config/shipping";
 import { db } from "@/db";
-import { farmOrders, farms, jobRuns, notifications, orders, payouts, rateLimit, user, verification } from "@/db/schema";
+import { disputeDeductions, farmOrders, farms, jobRuns, notifications, orders, payouts, rateLimit, user, verification } from "@/db/schema";
 import { tags } from "@/lib/cache-tags";
 import { addDays, startOfMonthYmd, toYmd } from "@/lib/dates";
 import { expireTags } from "@/server/cache";
@@ -167,8 +168,10 @@ export const jobs = {
   "compare-prices": {
     label: "通常価格の表示の見直し",
     description: `「通常価格」の打ち消し表示を販売の記録から見直します（値下げが${comparePricePolicy.maxSaleDays / 7}週間を超えたら表示をやめる。#11）`,
-    schedule: "毎日 早朝",
-    maxAgeHours: 30,
+    // 二重価格を使わない間（config/catalog.ts）は定期実行から外し、手動だけにする（止まっている警告の対象にもしない）
+    schedule: comparePricePolicy.enabled ? "毎日 早朝" : "手動のみ",
+    maxAgeHours: comparePricePolicy.enabled ? 30 : 0,
+    manualOnly: !comparePricePolicy.enabled,
     async run(now) {
       const changed = await refreshAllDisplayCompareAt(now);
       if (changed.length) expireTags(tags.products, ...changed.map((id) => tags.product(id)));
@@ -213,15 +216,21 @@ export const jobs = {
           .select()
           .from(farmOrders)
           .where(and(eq(farmOrders.farmId, farm.id), isNotNull(farmOrders.payoutId), isNotNull(farmOrders.refundedAt), isNull(farmOrders.clawbackPayoutId), lt(farmOrders.refundedAt, cutoff)));
-        if (!rows.length && !clawbacks.length) continue;
+        // 負けたチャージバックの、この農園の負担（Phase 5 ⑦, services/disputes.ts）。まだ差し引いていない分を全部
+        const deductions = await db
+          .select()
+          .from(disputeDeductions)
+          .where(and(eq(disputeDeductions.farmId, farm.id), isNull(disputeDeductions.payoutId), lt(disputeDeductions.createdAt, cutoff)));
+        if (!rows.length && !clawbacks.length && !deductions.length) continue;
         const gross = rows.reduce((a, r) => a + r.subtotal, 0);
         const ship = rows.reduce((a, r) => a + r.shippingFee, 0);
         const commission = rows.reduce((a, r) => a + r.commissionAmount, 0);
         const refundAdjustment = clawbacks.reduce((a, r) => a + Math.min(r.refundAmount ?? r.payoutAmount, r.payoutAmount), 0);
-        const amount = gross + ship - commission - refundAdjustment;
+        const disputeAdjustment = deductions.reduce((a, r) => a + r.amount, 0);
+        const amount = gross + ship - commission - refundAdjustment - disputeAdjustment;
         // below minimum (or negative after clawbacks) → everything carries over to next month
         if (amount < feeConfig.payout.minimumAmount && feeConfig.payout.carryOver) continue;
-        const starts = [...rows.map((r) => toYmd(r.deliveredAt!)), ...clawbacks.map((r) => toYmd(r.refundedAt!))].sort();
+        const starts = [...rows.map((r) => toYmd(r.deliveredAt!)), ...clawbacks.map((r) => toYmd(r.refundedAt!)), ...deductions.map((r) => toYmd(r.createdAt))].sort();
         const periodStart = starts[0].slice(0, 8) + "01";
         // Overlapping runs (a re-delivered cron + 今すぐ実行) read the same unsettled orders. Claim them only while still
         // unclaimed, in the payout's transaction: the run that loses the race rolls back instead of leaving a second
@@ -230,7 +239,7 @@ export const jobs = {
           .transaction(async (tx) => {
             const [inserted] = await tx
               .insert(payouts)
-              .values({ farmId: farm.id, periodStart, periodEnd, grossSales: gross, shippingFees: ship, commission, refundAdjustment, amount, orderCount: rows.length, scheduledFor: payoutDay })
+              .values({ farmId: farm.id, periodStart, periodEnd, grossSales: gross, shippingFees: ship, commission, refundAdjustment, disputeAdjustment, amount, orderCount: rows.length, scheduledFor: payoutDay })
               .returning();
             const claimed = rows.length
               ? await tx.update(farmOrders).set({ payoutId: inserted.id }).where(and(inArray(farmOrders.id, rows.map((r) => r.id)), isNull(farmOrders.payoutId))).returning({ id: farmOrders.id })
@@ -238,7 +247,10 @@ export const jobs = {
             const clawed = clawbacks.length
               ? await tx.update(farmOrders).set({ clawbackPayoutId: inserted.id }).where(and(inArray(farmOrders.id, clawbacks.map((r) => r.id)), isNull(farmOrders.clawbackPayoutId))).returning({ id: farmOrders.id })
               : [];
-            if (claimed.length !== rows.length || clawed.length !== clawbacks.length) throw new SettledElsewhere();
+            const deducted = deductions.length
+              ? await tx.update(disputeDeductions).set({ payoutId: inserted.id }).where(and(inArray(disputeDeductions.id, deductions.map((r) => r.id)), isNull(disputeDeductions.payoutId))).returning({ id: disputeDeductions.id })
+              : [];
+            if (claimed.length !== rows.length || clawed.length !== clawbacks.length || deducted.length !== deductions.length) throw new SettledElsewhere();
             return inserted;
           })
           .catch((e) => {
@@ -249,7 +261,7 @@ export const jobs = {
         const owner = await db.query.user.findFirst({ where: eq(user.id, farm.ownerId) });
         await notify({
           userId: farm.ownerId, type: "payout", title: "売上精算が確定しました",
-          body: `${periodEnd.slice(0, 7)}分${refundAdjustment ? `（返金調整 −${refundAdjustment.toLocaleString()}円を含む）` : ""}`, href: routes.farmer.payouts,
+          body: `${periodEnd.slice(0, 7)}分${refundAdjustment ? `（返金調整 −${refundAdjustment.toLocaleString()}円を含む）` : ""}${disputeAdjustment ? `（${disputeCopy.statementLabel} −${disputeAdjustment.toLocaleString()}円を含む）` : ""}`, href: routes.farmer.payouts,
           email: owner ? emailTemplates.payoutScheduled({ to: owner.email, farmName: farm.name, amount, scheduledFor: payoutDay, period: periodEnd.slice(0, 7) }) : undefined,
         });
         created++;

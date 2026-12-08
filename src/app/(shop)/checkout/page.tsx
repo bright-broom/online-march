@@ -6,7 +6,7 @@ import { CheckoutView } from "@/components/checkout/checkout-view";
 import { routes } from "@/config/nav";
 import { features } from "@/lib/env";
 import { requireUser } from "@/server/auth/guards";
-import { listAddresses } from "@/server/queries/account";
+import { getConsentStatus, listAddresses } from "@/server/queries/account";
 
 export const metadata: Metadata = { title: "ご購入手続き", robots: { index: false } };
 
@@ -30,6 +30,6 @@ export default function CheckoutPage() {
 
 async function CheckoutGate() {
   const user = await requireUser(routes.checkout);
-  const addresses = await listAddresses(user.id);
-  return <CheckoutView addresses={addresses} customerName={user.name} paymentMode={features.stripe ? "stripe" : "demo"} />;
+  const [addresses, consent] = await Promise.all([listAddresses(user.id), getConsentStatus(user.id)]);
+  return <CheckoutView addresses={addresses} customerName={user.name} paymentMode={features.stripe ? "stripe" : "demo"} consent={consent} />;
 }

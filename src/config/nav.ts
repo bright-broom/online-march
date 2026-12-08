@@ -13,6 +13,7 @@ import {
   LayoutDashboard,
   Leaf,
   MapPin,
+  Inbox,
   Megaphone,
   MessageCircle,
   Package,
@@ -35,7 +36,7 @@ export type NavItem = {
   icon?: LucideIcon;
   description?: string;
   /** key for live badge counts (see server/queries/badges.ts) */
-  badge?: "newOrders" | "toShip" | "unreadMessages" | "pendingFarms" | "unreadNotifications";
+  badge?: "newOrders" | "toShip" | "unreadMessages" | "pendingFarms" | "openInquiries" | "unreadNotifications";
   /** 生産者画面: この権限が無いスタッフにはメニューを出さない（#24。ページ側のガードと同じ値にする） */
   capability?: FarmCapability;
 };
@@ -47,6 +48,11 @@ export const routes = {
   product: (slug: string) => `/products/${slug}`,
   farms: "/farms",
   farm: (slug: string) => `/farms/${slug}`,
+  /** 生産者ごとの特定商取引法に基づく表記（売主は各生産者） */
+  farmTokushoho: (slug: string) => `/farms/${slug}/tokushoho`,
+  /** お問い合わせ・運営への報告・販売者情報の開示請求（取引DPF法。app/(shop)/contact） */
+  contact: "/contact",
+  contactAbout: (topic: string, q: Record<string, string> = {}) => `/contact?${new URLSearchParams({ topic, ...q }).toString()}`,
   cart: "/cart",
   checkout: "/checkout",
   checkoutSuccess: "/checkout/success",
@@ -62,7 +68,7 @@ export const routes = {
   resetPassword: "/reset-password",
   twoFactor: "/two-factor",
   twoFactorSetup: "/two-factor/setup",
-  legal: { tokushoho: "/legal/tokushoho", terms: "/legal/terms", privacy: "/legal/privacy" },
+  legal: { tokushoho: "/legal/tokushoho", operator: "/legal/operator", terms: "/legal/terms", privacy: "/legal/privacy" },
   mypage: {
     root: "/mypage",
     orders: "/mypage/orders",
@@ -109,6 +115,7 @@ export const routes = {
     payouts: "/admin/payouts",
     coupons: "/admin/coupons",
     announcements: "/admin/announcements",
+    inquiries: "/admin/inquiries",
     automation: "/admin/automation",
     audit: "/admin/audit",
     settings: "/admin/settings",
@@ -146,6 +153,7 @@ export const footerNav: NavGroup[] = [
     items: [
       { title: "ご利用ガイド", href: routes.guide },
       { title: "よくある質問", href: routes.faq },
+      { title: "お問い合わせ", href: routes.contact },
       { title: "マイページ", href: routes.mypage.root },
     ],
   },
@@ -160,6 +168,7 @@ export const footerNav: NavGroup[] = [
     title: "運営について",
     items: [
       { title: "特定商取引法に基づく表記", href: routes.legal.tokushoho },
+      { title: "運営者情報", href: routes.legal.operator },
       { title: "利用規約", href: routes.legal.terms },
       { title: "プライバシーポリシー", href: routes.legal.privacy },
     ],
@@ -233,6 +242,7 @@ export const adminNav: NavGroup[] = [
     items: [
       { title: "精算・振込", href: routes.admin.payouts, icon: Wallet },
       { title: "クーポン", href: routes.admin.coupons, icon: BadgePercent },
+      { title: "お問い合わせ", href: routes.admin.inquiries, icon: Inbox, badge: "openInquiries" },
       { title: "お知らせ", href: routes.admin.announcements, icon: Megaphone },
       { title: "配送自動化", href: routes.admin.automation, icon: Bot },
       { title: "操作記録", href: routes.admin.audit, icon: ScrollText },

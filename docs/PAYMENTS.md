@@ -97,6 +97,8 @@ Checkout セッションでは **`payment_method_types` を送らない**（dyna
 未入金（コンビニ払いの番号発行）なら `recordAwaitingPayment`
 `checkout.session.expired` / `async_payment_failed` → `expireUnpaidOrder`
 `account.updated` → `syncFarmPayoutReady`（v1 イベント。v2 アカウントでも送られる。状態は Accounts v2 で取り直す）
+`charge.dispute.created` / `updated` → `services/disputes.ts#recordDispute`、`charge.dispute.closed` → `closeDispute`（下の「チャージバック」）。
+**本番の Webhook 送信先（自分のアカウント）に `charge.dispute.*` の3つを足す必要がある**（Stripe の設定変更なのでオーナーの作業）
 
 Stripe は送信先ごとに署名シークレットが別。同じ URL に「自分のアカウント」(`STRIPE_WEBHOOK_SECRET`) と
 「連結アカウント」(`STRIPE_CONNECT_WEBHOOK_SECRET`) の2つの送信先を作り、`constructWebhookEvent` が両方で検証する。
@@ -168,6 +170,21 @@ Stripe で自動送金する農家には「振込済みにする」を出さな�
 - **締めの対象は全農家**（停止中を含む, #14）。停止はストアに出さないだけで進行中の注文の出荷は続くため、その売上と返金の相殺も
   通常どおり精算する。回帰テスト `jobs/suspended-farm-payout.test.ts`。
 
+## チャージバック（Phase 5 ⑦, 2026-12-08）
+
+お客さまがカード会社に支払いの異議を申し立てると、Stripe が代金と異議の手数料を運営の残高から引き、`charge.dispute.*` を送る。
+
+- **届いたら**（created）: `payment_disputes` に記録（`stripe_dispute_id` で一意。何度届いても1行）し、運営全員にお知らせとメール
+  （注文番号・金額・理由・反証の提出期限）。反証は Stripe のダッシュボードから出す（このサービスに画面は無い）
+- **負けたら**（closed・status=lost）: その注文の出荷単位ごとに生産者の負担 `dispute_deductions` を作り、生産者に知らせる。
+  割り振りは各出荷の上限（`payoutAmount` から返金分を引いた残り）の比で按分し、端数は大きい順に1円ずつ（`allocateDispute`）。
+  **生産者が受け取る額より多くは負担させない**（返金の相殺と同じ考え方）ので、販売手数料にあたる分と**異議の手数料は運営の負担**
+- **精算**: `close-payouts` がまだ差し引いていない負担（`payoutId IS NULL`）を次の精算で差し引き、`payouts.disputeAdjustment` に記録。
+  紐付けは返金の相殺と同じく精算と同じトランザクションで、件数が合わなければロールバック（二重控除しない）。差引後が最低振込額未満なら繰越。
+  支払通知書に「チャージバックの差し引き」の行と対象の出荷が出る
+- 勝ったら（won）運営に知らせるだけ。回帰テスト `services/__tests__/disputes.test.ts`
+- **オーナーの確認待ち**: 上の負担の範囲（生産者は振込額まで・手数料は運営）は既定として実装した。出店規約（Phase 6）に根拠を書くときに決め直す
+
 ## 安全性（二重処理・非同期決済）
 
 - **送金（`services/payouts.ts#executeDuePayouts`）**: 期日到来の pending を1件ずつ処理。送金直前に Accounts v2 で
@@ -209,15 +226,12 @@ Stripe で自動送金する農家には「振込済みにする」を出さな�
 
 | 項目 | 実装 |
 | --- | --- |
-| 運営の登録番号 | `src/config/site.ts#company.invoiceRegistrationNumber`（T＋13桁）。**空の間は領収書・支払通知書に出さない**。本番公開チェックの「適格請求書の登録番号」が、空なら要確認・形が違えば公開を止める |
+| 運営の登録番号 | **使わない**（2026-12-05、売主は各生産者・運営は登録しない。`docs/DECISIONS.md` §1.8）。設定と本番公開チェックの項目は削除した |
 | 税率 | 商品は `products.taxRate`（既定 8% 軽減税率。食品以外は 10% を選べる。商品フォーム）、注文時の税率を `order_items.taxRate` に控える。送料・販売手数料は 10%。`config/tax.ts` |
 | 端数処理 | 金額はすべて税込。**税率ごとの合計に対して1回だけ切り捨て**（`lib/tax.ts#taxIncluded`）。割引（運営負担のクーポン）は商品だけから税率の割合で按分、返金はその出荷単位の中で按分（`lib/tax.ts#taxBreakdown`）。税理士の確認前提 |
-| 領収書 | 明細（軽減税率の商品に ※ と注記）、税率ごとの対価の額と消費税額、運営の登録番号（設定されていれば）。`components/mypage/receipt-view.tsx`、`lib/receipt.ts#receiptTaxLines` |
-| 支払通知書 | /farmer/payouts の精算の内訳から開く（オーナーだけ）。売上・送料・販売手数料（税込・うち消費税 10%）・返金の相殺・振込額・対象の注文。運営の登録番号があれば販売手数料の適格請求書を兼ねる。`components/farmer/payouts/payout-statement.tsx` |
-| 生産者の登録番号 | `farms.invoiceRegistrationNumber`（任意）。/farmer/payouts のカードで登録（オーナーだけ）。**今は保存だけ**（売主の決定待ち） |
+| 領収書 | **生産者ごとに1枚**（発行者は売主の生産者、「代金は運営が代理受領」と注記）。明細（軽減税率の商品に ※ と注記）、税率ごとの対価の額と消費税額、生産者の登録番号（入れていれば）。全額返金した生産者の分は出さない。`components/mypage/receipt-view.tsx`、`lib/receipt.ts#sellerReceipts` |
+| 支払通知書 | /farmer/payouts の精算の内訳から開く（オーナーだけ）。売上・送料・販売手数料（税込・うち消費税 10%）・返金の相殺・チャージバックの差し引き・振込額・対象の注文。運営は登録しないので適格請求書は兼ねない。`components/farmer/payouts/payout-statement.tsx` |
+| 生産者の登録番号 | `farms.invoiceRegistrationNumber`（任意）。/farmer/payouts のカードで登録（オーナーだけ）。その生産者の領収書に載る |
 
-> **要確認（オーナー・税理士）**: 上の「税（消費税）と Stripe Tax」節の前提は「売主は各生産者、運営は収納代行」。一方、領収書の発行者は運営で、
-> 運営の登録番号を設定すると**商品代金を含む領収書に運営の登録番号が載る**。売主が生産者のままなら、運営の番号で商品の適格請求書を出すことになり
-> （媒介者交付特例などの条件の確認が要る）、食い違う。**売主を誰にするか（STATUS §2 の「売主は誰か」）が決まるまで、登録番号は設定しないこと**。
-> 決まったら、領収書に載せる番号（運営か各生産者か）をここで決め直す。
+> 売主の決定（2026-12-05）で、以前ここにあった「運営の番号で商品の領収書を出すと売主と食い違う」問題は解消した（領収書は生産者名義）。
 

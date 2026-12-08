@@ -79,6 +79,11 @@ farm_bank_accounts (farm 1─1)  ← 振込先口座。口座番号は暗号化�
 | `farm_members` | 農園のスタッフ（#24）。オーナーが招待（`email`・`access` all/shipping・`tokenHash`＝招待リンクの sha256・7日有効）→ 招待されたアドレスの**購入者**アカウントで参加すると `userId`・`acceptedAt` が入り、`tokenHash` は消える。1人1農園（`userId` 一意）・1農園5人まで（招待中を含む、`config/farm-staff.ts`）。ロールは変えない。外す＝行を消す（ガードが毎回 DB を見るので次のリクエストから入れない）。退会で所属と招待中の行も消す。スタッフのままでは出店申請できない |
 | `farm_orders.refundedAt/refundAmount` | 返金の事実（累計金額・初回日時）。返金は `services/refunds.ts#refundOrder` のみ。タイムラインに `refund` イベント |
 | `refunds` | 返金台帳（複数回の部分返金・任意金額返金・理由・実行者・`stripeRefundId`） |
+| `farms.sellerName/sellerEmail/discloseOnRequest/returnPolicyNote` | 生産者ごとの特定商取引法の表記（売主は生産者, `0021`）。住所・電話は `farms` の値を使い、`discloseOnRequest` なら公開ページに載せず「請求により開示」。そろうまで `/farms/[slug]/tokushoho` は準備中（`lib/seller-disclosure.ts`） |
+| `inquiries` | お問い合わせ・運営への報告・販売者情報の開示請求（取引DPF法, `0022`）。`topic`（`config/inquiry.ts`）・`status` open/closed・対象の `farmId`/`productId`（消えたら null）。ログインなしでも送れるので送信元 IP とメールの両方で回数制限 |
+| `terms_consents` | 規約への同意の記録（Phase 5 ⑥, `0023`）。`document` terms/privacy・`version`（`config/content.ts` の `updatedAt`）・`context` signup/order/farm_application/reconsent・注文時は `orderId`。足すだけで書き換えない。現在の版に同意していない人は注文画面で同意が必須（`services/consents.ts`） |
+| `payment_disputes` | チャージバック（Phase 5 ⑦, `0024`）。`stripe_dispute_id` 一意・`amount`・`reason`・Stripe の `status`・`evidence_due_by`・`closed_at` |
+| `dispute_deductions` | 負けたチャージバックの出荷単位ごとの生産者の負担（`amount` > 0、(dispute, farm order) 一意）。`payout_id` は差し引いた精算（`payouts.dispute_adjustment` に合計） |
 
 ## DB制約（CHECK / FK / 部分ユニーク, `0020_db_hardening.sql`）
 

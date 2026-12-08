@@ -7,7 +7,7 @@ import { ReceiptView } from "@/components/mypage/receipt-view";
 import { Button } from "@/components/ui/button";
 import { routes } from "@/config/nav";
 import { paymentMethodLabel } from "@/config/payments";
-import { receiptAmounts, receiptTaxLines } from "@/lib/receipt";
+import { sellerReceipts } from "@/lib/receipt";
 import { requireRole } from "@/server/auth/guards";
 import { getOrderSummary, getProfile } from "@/server/queries/account";
 
@@ -22,29 +22,21 @@ export default async function ReceiptPage({ params }: PageProps<"/mypage/orders/
   const [order, profile] = await Promise.all([getOrderSummary(user.id, id), getProfile(user.id)]);
   if (!order) notFound();
 
-  const amounts = receiptAmounts(order);
+  const receipts = sellerReceipts(order);
 
   return (
     <>
       <Button asChild variant="ghost" size="sm" className="no-print text-muted-foreground mb-4 -ml-2">
         <Link href={routes.mypage.order(order.id)}><ArrowLeft />注文詳細に戻る</Link>
       </Button>
-      {amounts && order.paidAt ? (
+      {receipts.length > 0 && order.paidAt ? (
         <ReceiptView
           data={{
-            code: order.code,
+            orderCode: order.code,
             issuedAt: order.paidAt,
-            total: amounts.received,
-            refunded: amounts.refunded,
-            subtotal: order.subtotal,
-            shippingTotal: order.shippingTotal,
-            discountTotal: order.discountTotal,
             paymentLabel: paymentMethodLabel(order.paymentMethod) ?? providerLabel[order.paymentProvider] ?? order.paymentProvider,
             defaultName: profile?.name ?? user.name,
-            items: order.farmOrders.flatMap((fo) =>
-              fo.items.map((it) => ({ name: `${it.productName}（${it.variantLabel}）`, quantity: it.quantity, lineTotal: it.lineTotal, taxRate: it.taxRate })),
-            ),
-            taxLines: receiptTaxLines(order),
+            receipts,
           }}
         />
       ) : (

@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/common/empty-state";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { consentCopy } from "@/config/consent";
 import { routes } from "@/config/nav";
 import { checkoutBlockedCopy } from "@/config/payments";
 import { formatDate } from "@/lib/format";
@@ -26,15 +27,18 @@ import { DeliveryStep } from "./delivery-step";
 import { GiftStep, type GiftDraft } from "./gift-step";
 import { OrderSummary, type PaymentMode } from "./order-summary";
 import { StepSection } from "./step-section";
+import { TermsConsent, type ConsentState } from "./terms-consent";
 
 const isPrefecture = (p: string): p is Prefecture => (prefectures as readonly string[]).includes(p);
 
 export function CheckoutView({
-  addresses, customerName, paymentMode,
+  addresses, customerName, paymentMode, consent,
 }: {
   addresses: SavedAddress[];
   customerName: string;
   paymentMode: PaymentMode;
+  /** 規約への同意の状態（Phase 5 ⑥） */
+  consent: ConsentState;
 }) {
   const hydrated = useHydrated();
   const items = useCart((s) => s.items);
@@ -48,6 +52,7 @@ export function CheckoutView({
   const [timeSlot, setTimeSlot] = useState<DeliveryTimeSlot>("none");
   const [gift, setGift] = useState<GiftDraft>({ wrapping: false, noshi: "", message: "" });
   const [note, setNote] = useState("");
+  const [agreeTerms, setAgreeTerms] = useState(false);
   const [couponCode, setCouponCode] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [redirecting, setRedirecting] = useState<null | "payment" | "complete">(null);
@@ -146,7 +151,12 @@ export function CheckoutView({
       const g = giftSchema.safeParse(giftPayload);
       if (!g.success) for (const [k, v] of Object.entries(fieldErrorsOf(g.error))) nextErrors[`gift.${k}`] = v;
     }
+    if (consent !== "current" && !agreeTerms) nextErrors.agreeTerms = consentCopy.required;
     setErrors(nextErrors);
+    if (nextErrors.agreeTerms && Object.keys(nextErrors).length === 1) {
+      toast.error(consentCopy.required);
+      return;
+    }
     if (Object.keys(nextErrors).length) {
       toast.error("入力内容を確認してください");
       document.getElementById("step-1")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -164,6 +174,7 @@ export function CheckoutView({
         gift: giftPayload,
         note,
         couponCode: activeQuote.coupon ? couponCode : null,
+        agreeTerms,
       });
       if (!res.ok) {
         if (res.fieldErrors) {
@@ -263,6 +274,7 @@ export function CheckoutView({
           blockedReason={blockedReason}
           paymentMode={paymentMode}
           onPlace={handlePlace}
+          consent={<TermsConsent state={consent} checked={agreeTerms} onChange={setAgreeTerms} error={errors.agreeTerms} />}
           coupon={
             <CouponField
               code={couponCode}

@@ -99,6 +99,12 @@ export const catalogLimits = {
  * 価格表示ガイドラインの考え方に合わせた想定。最終的には専門家に確認する。
  */
 export const comparePricePolicy = {
+  /**
+   * 二重価格（通常価格の打ち消し表示）を使うか。2026-12-05 にオーナーが「使わない」と決めた（docs/DECISIONS.md §1.8）。
+   * false の間は、お客さまに見える読み取り（queries）が通常価格を返さず、生産者の入力欄も出さず、毎日の見直しも動かさない。
+   * 列と記録（variant_price_periods）は残す（スキーマは足すだけ。戻すときは true にする）
+   */
+  enabled: false,
   lookbackDays: 56,
   minReferenceShare: 0.5,
   maxGapDays: 14,

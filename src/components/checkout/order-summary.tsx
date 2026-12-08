@@ -25,7 +25,7 @@ function Row({ label, children, className }: { label: string; children: React.Re
 }
 
 export function OrderSummary({
-  quote, fallbackSubtotal, itemCount, loading, placing, canPlace, blockedReason, paymentMode, onPlace, coupon,
+  quote, fallbackSubtotal, itemCount, loading, placing, canPlace, blockedReason, paymentMode, onPlace, coupon, consent,
 }: {
   quote: CheckoutQuote | null;
   fallbackSubtotal: number;
@@ -38,6 +38,8 @@ export function OrderSummary({
   paymentMode: PaymentMode;
   onPlace: () => void;
   coupon: React.ReactNode;
+  /** 規約への同意欄（確定ボタンの直前） */
+  consent?: React.ReactNode;
 }) {
   return (
     <div className="bg-card space-y-5 rounded-2xl border p-5 sm:p-6">
@@ -98,6 +100,8 @@ export function OrderSummary({
           </Link>
         </p>
       </div>
+
+      {consent}
 
       <Button type="button" size="lg" className="h-12 w-full rounded-full text-base" disabled={!canPlace || placing} onClick={onPlace}>
         {placing ? <Spinner /> : <Lock />}
