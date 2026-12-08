@@ -11,6 +11,7 @@ import {
   coupons,
   farmOrders,
   farms,
+  inquiries,
   jobRuns,
   orderItems,
   orders,
@@ -640,6 +641,35 @@ export async function getAdminCoupons() {
 export async function getAdminAnnouncements() {
   return db.select().from(announcements).orderBy(desc(announcements.publishedAt));
 }
+
+/* ───────────────────────── Inquiries ───────────────────────── */
+
+/** お問い合わせ・運営への報告・開示請求。未対応を先に、新しい順（取引DPF法の申出の記録） */
+export async function getAdminInquiries(limit = 200) {
+  return db
+    .select({
+      id: inquiries.id,
+      topic: inquiries.topic,
+      status: inquiries.status,
+      name: inquiries.name,
+      email: inquiries.email,
+      body: inquiries.body,
+      note: inquiries.note,
+      createdAt: inquiries.createdAt,
+      closedAt: inquiries.closedAt,
+      farmId: farms.id,
+      farmName: farms.name,
+      farmSlug: farms.slug,
+      productName: products.name,
+      productSlug: products.slug,
+    })
+    .from(inquiries)
+    .leftJoin(farms, eq(farms.id, inquiries.farmId))
+    .leftJoin(products, eq(products.id, inquiries.productId))
+    .orderBy(sql`case when ${inquiries.status} = 'open' then 0 else 1 end`, desc(inquiries.createdAt))
+    .limit(limit);
+}
+export type AdminInquiry = Awaited<ReturnType<typeof getAdminInquiries>>[number];
 
 /* ───────────────────────── Automation ───────────────────────── */
 

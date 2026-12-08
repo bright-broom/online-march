@@ -14,6 +14,8 @@ export const rateLimits = {
   couponMiss: { windowSec: 60 * 60, max: 10, message: "クーポンコードの入力が多すぎます。1時間ほどおいてから再度お試しください。" },
   /** 農園スタッフの招待メール（招待・再送。#24）。人数の上限とは別に、同じアドレスへの送りすぎを防ぐ */
   staffInvite: { windowSec: 60 * 60, max: 10, message: "招待メールの送信が多すぎます。1時間ほどおいてから再度お試しください。" },
+  /** お問い合わせ・運営への報告（ログインしていなくても送れるので、送信元の IP とメールアドレスの両方で数える） */
+  inquiry: { windowSec: 60 * 60, max: 5, message: "送信が多すぎます。1時間ほどおいてから再度お試しください。" },
 } as const;
 
 export type RateLimitName = keyof typeof rateLimits;

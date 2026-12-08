@@ -2,13 +2,15 @@ import { MessageCircle } from "lucide-react";
 import Link from "next/link";
 import { RatingSummary } from "@/components/common/rating";
 import { Button } from "@/components/ui/button";
+import { inquiryTopics } from "@/config/inquiry";
 import { routes } from "@/config/nav";
 import { sellerDisclosureCopy } from "@/config/seller";
 import type { ProductDetailDTO } from "@/server/queries/catalog";
 import { FarmAvatar } from "../farm-card";
 import { FollowButton } from "../follow-button";
 
-export function FarmMiniCard({ farm }: { farm: ProductDetailDTO["farm"] }) {
+/** productSlug を渡すと「この商品を運営に報告」も出す（取引DPF法の申出の窓口） */
+export function FarmMiniCard({ farm, productSlug }: { farm: ProductDetailDTO["farm"]; productSlug?: string }) {
   return (
     <aside aria-label="生産者" className="bg-card rounded-2xl border p-4 sm:p-5">
       <div className="flex items-center gap-3.5">
@@ -36,6 +38,11 @@ export function FarmMiniCard({ farm }: { farm: ProductDetailDTO["farm"] }) {
         <Link href={routes.farmTokushoho(farm.slug)} className="hover:text-primary ml-1 underline underline-offset-2">
           {sellerDisclosureCopy.pageTitle}
         </Link>
+        {productSlug && (
+          <Link href={routes.contactAbout("report_product", { product: productSlug })} className="hover:text-primary ml-3 underline underline-offset-2">
+            {inquiryTopics.report_product.label}
+          </Link>
+        )}
       </p>
     </aside>
   );

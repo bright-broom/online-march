@@ -13,6 +13,7 @@ import {
   LayoutDashboard,
   Leaf,
   MapPin,
+  Inbox,
   Megaphone,
   MessageCircle,
   Package,
@@ -35,7 +36,7 @@ export type NavItem = {
   icon?: LucideIcon;
   description?: string;
   /** key for live badge counts (see server/queries/badges.ts) */
-  badge?: "newOrders" | "toShip" | "unreadMessages" | "pendingFarms" | "unreadNotifications";
+  badge?: "newOrders" | "toShip" | "unreadMessages" | "pendingFarms" | "openInquiries" | "unreadNotifications";
   /** 生産者画面: この権限が無いスタッフにはメニューを出さない（#24。ページ側のガードと同じ値にする） */
   capability?: FarmCapability;
 };
@@ -114,6 +115,7 @@ export const routes = {
     payouts: "/admin/payouts",
     coupons: "/admin/coupons",
     announcements: "/admin/announcements",
+    inquiries: "/admin/inquiries",
     automation: "/admin/automation",
     audit: "/admin/audit",
     settings: "/admin/settings",
@@ -151,6 +153,7 @@ export const footerNav: NavGroup[] = [
     items: [
       { title: "ご利用ガイド", href: routes.guide },
       { title: "よくある質問", href: routes.faq },
+      { title: "お問い合わせ", href: routes.contact },
       { title: "マイページ", href: routes.mypage.root },
     ],
   },
@@ -239,6 +242,7 @@ export const adminNav: NavGroup[] = [
     items: [
       { title: "精算・振込", href: routes.admin.payouts, icon: Wallet },
       { title: "クーポン", href: routes.admin.coupons, icon: BadgePercent },
+      { title: "お問い合わせ", href: routes.admin.inquiries, icon: Inbox, badge: "openInquiries" },
       { title: "お知らせ", href: routes.admin.announcements, icon: Megaphone },
       { title: "配送自動化", href: routes.admin.automation, icon: Bot },
       { title: "操作記録", href: routes.admin.audit, icon: ScrollText },

@@ -840,3 +840,37 @@ export type ShipmentEventType = (typeof shipmentEventType.enumValues)[number];
 export type PayoutStatus = (typeof payoutStatus.enumValues)[number];
 export type AdminAuditLog = typeof adminAuditLogs.$inferSelect;
 export type NotificationType = (typeof notificationType.enumValues)[number];
+
+/* ─────────────── inquiries (お問い合わせ・運営への報告・開示請求。取引DPF法) ─────────────── */
+
+/**
+ * general: お問い合わせ / report_product・report_farm: 運営への報告（取引DPF法 4条の申出）/
+ * disclosure_farm: 販売者情報の開示請求（特商法の「請求により開示」・取引DPF法 5条）/ disclosure_operator: 運営者情報の開示請求
+ */
+export const inquiryTopic = pgEnum("inquiry_topic", ["general", "report_product", "report_farm", "disclosure_farm", "disclosure_operator"]);
+export const inquiryStatus = pgEnum("inquiry_status", ["open", "closed"]);
+
+export const inquiries = pgTable(
+  "inquiries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    topic: inquiryTopic("topic").notNull(),
+    status: inquiryStatus("status").notNull().default("open"),
+    /** ログインして送った場合だけ。退会しても問い合わせの記録は残す */
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    name: text("name").notNull(),
+    email: text("email").notNull(),
+    body: text("body").notNull(),
+    farmId: uuid("farm_id").references(() => farms.id, { onDelete: "set null" }),
+    productId: uuid("product_id").references(() => products.id, { onDelete: "set null" }),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    closedBy: text("closed_by").references(() => user.id, { onDelete: "set null" }),
+    /** 対応のメモ（運営だけが見る） */
+    note: text("note").notNull().default(""),
+    createdAt,
+  },
+  (t) => [index("inquiries_status_created_idx").on(t.status, t.createdAt), index("inquiries_farm_idx").on(t.farmId)],
+);
+
+export type InquiryTopic = (typeof inquiryTopic.enumValues)[number];
+export type Inquiry = typeof inquiries.$inferSelect;

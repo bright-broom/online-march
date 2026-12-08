@@ -137,7 +137,7 @@ export default async function ProductPage({ params }: PageProps<"/products/[slug
             }}
             pausedUntil={p.farm.pausedUntil}
           />
-          <FarmMiniCard farm={p.farm} />
+          <FarmMiniCard farm={p.farm} productSlug={p.slug} />
         </div>
       </div>
 
