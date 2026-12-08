@@ -12,6 +12,10 @@
   #9（Resend・Stripe 本番キー・デモ停止）の P0 と、閉じてよい #21（2026-09-27 時点）。中身は 2節と `docs/DECISIONS.md` §2
 - **本番でまだ誰も確かめていない**: PR #23 以降の本番デプロイと画面（2.1 の「本番で確かめること」）。この作業環境からは Vercel・本番DBに届かない（6節）
 
+- **2026-12-08**: Phase 5（食べチョク型）のコードをブランチ `feat/phase5-marketplace-seller` に入れた（未 push・未マージ）。
+  マイグレーション 0021〜0024 を足したので、**マージ前に本番DBへ当てる順序（4.1節）**を守る。本番 Stripe の Webhook に `charge.dispute.*` を足すのはオーナー
+- Cloudflare Workers への移行（Phase 1）はブランチ `feat/cloudflare-workers`（`docs/LAUNCH_PLAN.md`）
+
 **次にやること（優先順）**
 
 1. （オーナー）本番デプロイの Ready と、ビルドログの `[db:migrate] done`（0010〜0019）を確かめ、2.1 の「本番で確かめること」を画面で確かめる → 3節へ移す。#21 を閉じる
@@ -337,6 +341,7 @@ PR #23 の確認で作るものの消し方（どれも運営画面で消せな�
 
 | 機能 | 実装 | 回帰テスト |
 | --- | --- | --- |
+| 食べチョク型（Phase 5, 2026-12-08）: 生産者ごとの特商法の表記・運営者情報／お問い合わせ・報告・開示請求（取引DPF法）／領収書を生産者ごとに生産者名義で（運営の登録番号は削除）／二重価格の停止（`comparePricePolicy.enabled`）／規約への同意の記録（登録・注文・出店申請、改定後は注文時に同意必須）／チャージバック（通知・負けたら次の精算で差し引き） | `drizzle/0021`〜`0024`, `config/seller.ts`・`inquiry.ts`・`consent.ts`・`payments.ts#disputeCopy`, `lib/receipt.ts#sellerReceipts`, `services/inquiries.ts`・`consents.ts`・`disputes.ts`, `app/api/webhooks/stripe/route.ts`, `jobs/index.ts`（close-payouts） | `lib/__tests__/seller-disclosure.test.ts`, `services/__tests__/inquiries.test.ts`・`receipt.test.ts`・`invoice.test.ts`・`price-history.test.ts`・`consents.test.ts`・`disputes.test.ts`, `lib/__tests__/compare-price-disabled.test.ts` |
 | DB の守り（0020: 金額・在庫・評価の CHECK、`farm_orders.payout_id` 系 FK、`orders.user_id`/`farms.owner_id` の RESTRICT、不足インデックス、注文なしレビューの重複防止）／任意金額・複数回の一部返金（`refunds` 台帳）／古いログの定期削除（`cleanup-logs` Cron）／開発時のスマホ LAN ログイン（`LOCAL_ORIGIN`） | `drizzle/0020_db_hardening.sql`, `db/schema/marketplace.ts`, `services/refunds.ts`, `components/admin/orders/farm-order-controls.tsx`, `jobs/index.ts`, `config/ops.ts`, `vercel.json` | `services/__tests__/db-hardening.test.ts`, `refunds.test.ts` |
 | 作り物っぽい飾りの撤去（すりガラス・ホバー拡大・フェードイン・アイコンの箱・2分割のログイン画面・決まり文句） | `docs/DESIGN.md` §8 D-05〜D-11, `components/dashboard/stat-card.tsx`, `components/common/empty-state.tsx`, `app/(auth)/layout.tsx` | `design-lint.test.ts` |
 | 決済手段（PayPay / コンビニ払い / ウォレット） | `config/payments.ts`, `services/payments/stripe.ts` | `deferred-payment.test.ts` |

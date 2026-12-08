@@ -529,6 +529,8 @@ export const payouts = pgTable(
     commission: integer("commission").notNull(),
     /** refunds of already-settled farm orders, deducted from this payout (>= 0) */
     refundAdjustment: integer("refund_adjustment").notNull().default(0),
+    /** チャージバックで運営が負けた分のうち、この農園の負担として差し引いた額（>= 0, Phase 5 ⑦, dispute_deductions） */
+    disputeAdjustment: integer("dispute_adjustment").notNull().default(0),
     amount: integer("amount").notNull(),
     orderCount: integer("order_count").notNull(),
     status: payoutStatus("status").notNull().default("pending"),
@@ -544,6 +546,7 @@ export const payouts = pgTable(
     index("payouts_farm_idx").on(t.farmId),
     index("payouts_status_scheduled_idx").on(t.status, t.scheduledFor),
     check("payouts_refund_adj_nonneg_chk", sql`${t.refundAdjustment} >= 0`),
+    check("payouts_dispute_adj_nonneg_chk", sql`${t.disputeAdjustment} >= 0`),
     check("payouts_order_count_nonneg_chk", sql`${t.orderCount} >= 0`),
   ],
 );
@@ -900,3 +903,53 @@ export const termsConsents = pgTable(
 );
 export type LegalDocument = (typeof legalDocument.enumValues)[number];
 export type ConsentContext = (typeof consentContext.enumValues)[number];
+
+/**
+ * チャージバック（Phase 5 ⑦）。お客さまがカード会社に支払いの異議を申し立てると Stripe が charge.dispute.* を送る。
+ * 届いたら運営に通知し、運営が負けた（status=lost）ときは、その注文の生産者ごとに負担額（dispute_deductions）を作り、
+ * 次の月次精算（close-payouts）で差し引く。異議の手数料は運営の負担（docs/PAYMENTS.md）。
+ */
+export const paymentDisputes = pgTable(
+  "payment_disputes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    stripeDisputeId: text("stripe_dispute_id").notNull(),
+    amount: integer("amount").notNull(),
+    reason: text("reason").notNull().default(""),
+    /** Stripe の status（warning_needs_response / needs_response / under_review / won / lost など）をそのまま */
+    status: text("status").notNull(),
+    evidenceDueBy: timestamp("evidence_due_by", { withTimezone: true }),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    createdAt,
+  },
+  (t) => [uniqueIndex("payment_disputes_stripe_uq").on(t.stripeDisputeId), index("payment_disputes_order_idx").on(t.orderId)],
+);
+
+/** 負けたチャージバックの、出荷単位ごとの生産者の負担。payoutId は差し引いた精算（まだなら null） */
+export const disputeDeductions = pgTable(
+  "dispute_deductions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    disputeId: uuid("dispute_id")
+      .notNull()
+      .references(() => paymentDisputes.id, { onDelete: "cascade" }),
+    farmId: uuid("farm_id")
+      .notNull()
+      .references(() => farms.id, { onDelete: "restrict" }),
+    farmOrderId: uuid("farm_order_id")
+      .notNull()
+      .references(() => farmOrders.id, { onDelete: "cascade" }),
+    amount: integer("amount").notNull(),
+    payoutId: uuid("payout_id").references(() => payouts.id, { onDelete: "set null" }),
+    createdAt,
+  },
+  (t) => [
+    uniqueIndex("dispute_deductions_dispute_fo_uq").on(t.disputeId, t.farmOrderId),
+    index("dispute_deductions_farm_payout_idx").on(t.farmId, t.payoutId),
+    check("dispute_deductions_amount_pos_chk", sql`${t.amount} > 0`),
+  ],
+);
+export type PaymentDispute = typeof paymentDisputes.$inferSelect;

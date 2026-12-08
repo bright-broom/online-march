@@ -11,6 +11,7 @@ import { compareAtVerdicts } from "@/server/services/price-history";
 import {
   announcements,
   farmMembers,
+  disputeDeductions,
   farmOrders,
   farms,
   messages,
@@ -758,15 +759,22 @@ export async function getFarmInvite(token: string, now: Date) {
 export async function getPayoutStatement(farmId: string, payoutId: string) {
   const payout = await db.query.payouts.findFirst({ where: and(eq(payouts.id, payoutId), eq(payouts.farmId, farmId)) });
   if (!payout) return null;
-  const [orders, clawbacks] = await Promise.all([
+  const [orders, clawbacks, disputes] = await Promise.all([
     getPayoutOrders(farmId, payoutId),
     db
       .select({ id: farmOrders.id, code: farmOrders.code, refundedAt: farmOrders.refundedAt, refundAmount: farmOrders.refundAmount })
       .from(farmOrders)
       .where(and(eq(farmOrders.farmId, farmId), eq(farmOrders.clawbackPayoutId, payoutId)))
       .orderBy(asc(farmOrders.refundedAt)),
+    // 差し引いたチャージバック（Phase 5 ⑦）
+    db
+      .select({ id: disputeDeductions.id, code: farmOrders.code, amount: disputeDeductions.amount, createdAt: disputeDeductions.createdAt })
+      .from(disputeDeductions)
+      .innerJoin(farmOrders, eq(farmOrders.id, disputeDeductions.farmOrderId))
+      .where(and(eq(disputeDeductions.farmId, farmId), eq(disputeDeductions.payoutId, payoutId)))
+      .orderBy(asc(disputeDeductions.createdAt)),
   ]);
-  return { payout, orders, clawbacks };
+  return { payout, orders, clawbacks, disputes };
 }
 export type PayoutStatement = NonNullable<Awaited<ReturnType<typeof getPayoutStatement>>>;
 

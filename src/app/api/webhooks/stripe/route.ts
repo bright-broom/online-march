@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { features } from "@/lib/env";
 import { expireUnpaidOrder, markOrderPaid, recordAwaitingPayment } from "@/server/services/orders";
+import { closeDispute, recordDispute } from "@/server/services/disputes";
 import { syncFarmPayoutReady } from "@/server/services/payments/connect";
 import { constructWebhookEvent, fetchPaymentDetails } from "@/server/services/payments/stripe";
 
-/** Stripe webhook: checkout completion/expiry and Connect onboarding status. */
+/** Stripe webhook: checkout completion/expiry, chargebacks (charge.dispute.*) and Connect onboarding status. */
 export async function POST(req: Request) {
   if (!features.stripe) return NextResponse.json({ error: "stripe disabled" }, { status: 404 });
   const signature = req.headers.get("stripe-signature");
@@ -40,6 +41,23 @@ export async function POST(req: Request) {
     case "checkout.session.async_payment_failed": {
       const orderId = event.data.object.metadata?.orderId;
       if (orderId) await expireUnpaidOrder(orderId, now);
+      break;
+    }
+    // チャージバック（Phase 5 ⑦）: 届いたら運営に通知、負けたら生産者の負担を次の精算で差し引く（services/disputes.ts）
+    case "charge.dispute.created":
+    case "charge.dispute.updated":
+    case "charge.dispute.closed": {
+      const d = event.data.object;
+      const input = {
+        id: d.id,
+        paymentIntentId: typeof d.payment_intent === "string" ? d.payment_intent : (d.payment_intent?.id ?? null),
+        amount: d.amount,
+        reason: d.reason,
+        status: d.status,
+        evidenceDueBy: d.evidence_details?.due_by ? new Date(d.evidence_details.due_by * 1000) : null,
+      };
+      if (event.type === "charge.dispute.closed") await closeDispute(input, now);
+      else await recordDispute(input);
       break;
     }
     case "account.updated": {

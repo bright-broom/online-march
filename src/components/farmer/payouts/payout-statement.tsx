@@ -1,4 +1,5 @@
 import { LogoMark } from "@/components/common/logo";
+import { disputeCopy } from "@/config/payments";
 import { siteConfig } from "@/config/site";
 import { taxConfig } from "@/config/tax";
 import type { Farm } from "@/db/schema";
@@ -23,7 +24,7 @@ const yen = (n: number) => `¥${formatNumber(n)}`;
  * 販売手数料は税込み（商品代金の税込額に料率を掛けたもの）として扱い、消費税額は 10% 対象の合計から1回切り捨てで出す（config/tax.ts）。
  */
 export function PayoutStatementDocument({ statement, farm, issuedAt }: { statement: PayoutStatement; farm: Pick<Farm, "name" | "representative" | "postalCode" | "prefecture" | "city" | "addressLine">; issuedAt: Date }) {
-  const { payout: p, orders, clawbacks } = statement;
+  const { payout: p, orders, clawbacks, disputes } = statement;
   const c = siteConfig.company;
   const commissionTax = taxIncluded(p.commission, taxConfig.commissionRate);
   const payDate = p.paidAt ? formatDate(p.paidAt) : p.scheduledFor ? `${formatDate(fromYmd(p.scheduledFor))}（予定）` : "—";
@@ -68,6 +69,9 @@ export function PayoutStatementDocument({ statement, farm, issuedAt }: { stateme
           {p.refundAdjustment > 0 && (
             <tr><td>返金の相殺（精算済みの注文の返金）</td><td className="num text-right">−{yen(p.refundAdjustment)}</td></tr>
           )}
+          {p.disputeAdjustment > 0 && (
+            <tr><td>{disputeCopy.statementLabel}</td><td className="num text-right">−{yen(p.disputeAdjustment)}</td></tr>
+          )}
           <tr className="border-t text-base font-semibold"><td className="pt-2">お振込額</td><td className="num pt-2 text-right">{yen(p.amount)}</td></tr>
         </tbody>
       </table>
@@ -100,6 +104,21 @@ export function PayoutStatementDocument({ statement, farm, issuedAt }: { stateme
                 <td className="font-mono">{r.code}</td>
                 <td>{r.refundedAt ? formatDate(r.refundedAt) : "—"} 返金</td>
                 <td className="num text-right">−{yen(r.refundAmount ?? 0)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      {disputes.length > 0 && (
+        <table className="mt-6 w-full text-xs">
+          <caption className="text-muted-foreground mb-2 text-left">{disputeCopy.statementLabel}</caption>
+          <tbody className="[&_td]:py-1">
+            {disputes.map((r) => (
+              <tr key={r.id} className="border-b border-dashed">
+                <td className="font-mono">{r.code}</td>
+                <td>{formatDate(r.createdAt)} 確定</td>
+                <td className="num text-right">−{yen(r.amount)}</td>
               </tr>
             ))}
           </tbody>

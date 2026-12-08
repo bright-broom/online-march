@@ -92,3 +92,30 @@ export const checkoutBlockedCopy = {
   coupon: "このクーポンは使えません。クーポンを外すか、別のコードを入れてください",
   quoteError: "送料を計算できませんでした。少し待ってから、もう一度お試しください",
 } as const;
+
+/**
+ * チャージバック（Phase 5 ⑦, services/disputes.ts）。理由は Stripe の dispute.reason。
+ * 負けた分は生産者の負担として次の精算で差し引く（出荷単位ごとに、その出荷の振込額まで）。異議の手数料は運営の負担。
+ */
+export const disputeCopy = {
+  openedTitle: "チャージバック（支払いへの異議）が届きました",
+  /** {code} 注文番号 / {amount} 金額 / {reason} 理由 / {due} 証拠の提出期限 */
+  openedBody: "注文 {code}・{amount}（{reason}）。{due}までに Stripe のダッシュボードから反証を提出してください。",
+  lostTitle: "チャージバックが確定しました（返金扱い）",
+  /** {code} {amount} */
+  lostAdminBody: "注文 {code}・{amount}。生産者ごとの負担を次の精算で差し引きます。",
+  /** 生産者向け: {code} 出荷番号 / {amount} 差し引く額 */
+  lostFarmBody: "お客さまのカード会社への異議申し立てにより、出荷 {code} の代金 {amount} が返金扱いになりました。次回の精算から差し引きます。",
+  wonTitle: "チャージバックに勝ちました",
+  statementLabel: "チャージバックの差し引き",
+  reasons: {
+    fraudulent: "不正利用の申し立て",
+    product_not_received: "商品が届かない",
+    product_unacceptable: "商品に問題がある",
+    duplicate: "二重請求",
+    credit_not_processed: "返金されていない",
+    unrecognized: "身に覚えがない",
+    subscription_canceled: "解約済み",
+    general: "その他",
+  } as Record<string, string>,
+} as const;
