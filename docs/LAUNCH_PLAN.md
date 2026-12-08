@@ -21,7 +21,7 @@
 | インボイス | 運営は登録しない（登録番号の欄・本番公開チェックの項目を外す） |
 | 規約類 | Claude が全部書く（下の注意を参照） |
 | ホスティング | **Vercel をやめて Cloudflare Workers**（Vercel の無料枠は商用利用が不可のため） |
-| DB | **Cloudflare D1**（Postgres から移す。オーナーが選択。書き直しの範囲は §2 Phase 2） |
+| DB | **Neon（Postgres）のまま、Cloudflare Hyperdrive 経由で接続**（2026-12-05 は D1 だったが、2026-12-08 にオーナーが変更。理由は `docs/DECISIONS.md` §1.8） |
 | ドメイン | オーナーが Cloudflare に持っている独自ドメイン |
 | 環境 | **ステージングを作る**。main にマージ → ステージングへ自動、本番は GitHub の承認ボタンで出す |
 | Stripe 本番化・運営アカウント | コードとスクリプトでできるところまで Claude。ダッシュボードでの本人確認・審査はオーナー |
@@ -35,15 +35,15 @@
 
 | # | フェーズ | 中身 | 完了条件 | 状態 |
 | --- | --- | --- | --- | --- |
-| 1 | **検証（go/no-go）** | 最小の構成で、Next.js 16（Cache Components 有効）が OpenNext for Cloudflare で動くか、D1 に drizzle でつながるかを確かめる。`wrangler.jsonc`・`open-next.config.ts` を作り、トップと商品ページ・Server Action 1つ・`"use cache"` の再検証を `wrangler dev` で通す。ダメなら代わり（Cache Components を外す／vinext）をここで決める | 結果と選んだ方式を `docs/ARCHITECTURE.md` の ADR に1つ足す | 未着手 |
-| 2 | **DB を D1 へ** | スキーマ 31 表・enum 14・jsonb 11・timestamptz 43 列を `sqlite-core` に（enum は text＋型、時刻は integer ms、jsonb は text json）。マイグレーションは作り直し（本番は実データが無いので**データ移行はしない**。デモはステージングにだけ入れる）。**トランザクション・`pg_advisory_xact_lock`（13ファイル）は、D1 の `batch()`（まとめて成功か失敗）と「条件つき UPDATE … RETURNING」・一意制約に置き換える**（在庫・返金・クーポン1人1回・精算）。ローカル開発とテストは PGlite → SQLite（D1 と同じ方言）。「壊して落ちる」確認をやり直す | typecheck・lint・vitest が通る。同時実行の守りごとに Verified red | 未着手 |
-| 3 | **Vercel 依存を外す** | Blob → **R2**（画像・バックアップ）、Vercel Cron（7本）→ **Cron Triggers**、Analytics/Speed Insights → **Cloudflare Web Analytics**、`next/image` → Cloudflare の画像変換ローダー、`VERCEL_*` の env 判定、`/api/health`、バックアップ → **D1 Time Travel（30日）＋ R2 への毎日の書き出し**、`vercel.json`・`@vercel/*` を削除 | `rg "@vercel\|VERCEL_"` が 0。`wrangler dev` で全画面が開く | 未着手 |
-| 4 | **環境と CI/CD** | `wrangler` の環境 `staging`・`production`（D1・R2・secret を別々に）。GitHub Actions: PR は検査だけ、main → ステージングへ自動デプロイ（D1 マイグレーション → デプロイ）、本番は GitHub Environment `production` の承認で同じ成果物を出す。ステージングは **Cloudflare Access** で関係者だけ（検索にも出ない）。独自ドメイン（本番 `example.jp`、ステージング `staging.example.jp`）、**Email Routing**（support@ → Gmail）、Resend の送信ドメイン（SPF・DKIM・**DMARC**）。旧 `awaji-marche.vercel.app` から 301 | ステージングのURLでログイン → 注文（テストカード）→ 発送まで通る | 未着手 |
+| 1 | **検証（go/no-go）** | 最小の構成で、Next.js 16（Cache Components 有効）が OpenNext for Cloudflare で動くか、Hyperdrive 経由で Neon に drizzle（`postgres` ドライバ）でつながるかを確かめる。`wrangler.jsonc`・`open-next.config.ts` を作り、トップと商品ページ・Server Action 1つ・`"use cache"` の再検証を `wrangler dev` で通す。ダメなら代わり（Cache Components を外す／vinext）をここで決める | 結果と選んだ方式を `docs/ARCHITECTURE.md` の ADR に1つ足す | 未着手 |
+| 2 | **DB の接続を Workers 向けに** | スキーマとマイグレーション（Postgres）はそのまま。`src/db` の接続を「Workers では Hyperdrive の接続文字列＋`postgres` ドライバ（リクエストごとに接続）、ローカルとテストは PGlite」に分ける。トランザクション・`pg_advisory_xact_lock` が Hyperdrive 経由でも効くことを確かめる（Hyperdrive はトランザクション単位でプールする）。Neon は staging・production でブランチを分ける。マイグレーションは CI から直接（Hyperdrive を通さず）当てる | typecheck・lint・vitest が通る。ステージングで注文と返金が通る | 未着手 |
+| 3 | **Vercel 依存を外す** | Blob → **R2**（画像・バックアップ）、Vercel Cron（7本）→ **Cron Triggers**、Analytics/Speed Insights → **Cloudflare Web Analytics**、`next/image` → Cloudflare の画像変換ローダー、`VERCEL_*` の env 判定、`/api/health`、バックアップ → **Neon の履歴（point-in-time）＋ R2 への毎日の書き出し**、`vercel.json`・`@vercel/*` を削除 | `rg "@vercel\|VERCEL_"` が 0。`wrangler dev` で全画面が開く | 未着手 |
+| 4 | **環境と CI/CD** | `wrangler` の環境 `staging`・`production`（Hyperdrive・Neon のブランチ・R2・secret を別々に）。GitHub Actions: PR は検査だけ、main → ステージングへ自動デプロイ（Neon へマイグレーション → デプロイ）、本番は GitHub Environment `production` の承認で同じ成果物を出す。ステージングは **Cloudflare Access** で関係者だけ（検索にも出ない）。独自ドメイン（本番 `example.jp`、ステージング `staging.example.jp`）、**Email Routing**（support@ → Gmail）、Resend の送信ドメイン（SPF・DKIM・**DMARC**）。旧 `awaji-marche.vercel.app` から 301 | ステージングのURLでログイン → 注文（テストカード）→ 発送まで通る | 未着手 |
 | 5 | **食べチョク型にする（コード）** | ①生産者ごとの**特商法の表記ページ**（販売事業者名・代表者・住所・電話・返品・支払時期。住所電話は「請求により開示」も選べる。出店申請で集めた値を使い、生産者画面で編集）②運営は「特商法の表記」をやめて**運営者情報**に ③領収書を**生産者名義**に（「代金は運営が代理受領」と注記）、インボイス番号の欄と本番公開チェックの項目を外す ④**二重価格の表示を止める**（config で無効化・cron `compare-prices` を外す。列は消さない）⑤**取引DPF法**の対応: 商品・農園の「運営に報告」、お問い合わせフォーム、お客さまから生産者情報の開示請求の受付 ⑥**規約の同意を記録**（どの版に・いつ同意したか。購入者は会員登録・注文時、生産者は出店申請時。規約を変えたら再同意）⑦**チャージバック**（`charge.dispute.*` の webhook → 運営に通知・該当の生産者の精算から差し引く。規約に根拠） | 各項目にテスト、Verified red | 未着手 |
 | 6 | **規約類を書く** | 利用規約（購入者向け）、**出店規約**（生産者向け: 売主の責任・特商法と食品表示の義務・代理受領・手数料・精算と相殺・チャージバック・禁止出品・補償）、プライバシーポリシー（振込先口座・レビュー写真・利用停止と匿名化・委託先と海外移転・**外部送信の公表**）、運営者情報、出品ガイドライン（加工品は営業許可がある人だけ等）、キャンセル・返品の方針。`legalDraft = false` | 【要確認】が 0。本番公開チェックが OK | 未着手 |
 | 7 | **守りと運用** | **Turnstile**（会員登録・ログイン・パスワード再設定・出店申請・問い合わせ）、Cloudflare の WAF とレート制限、**死活監視**（`/api/health` を外から見て落ちたらメール）、Workers Logs、エラー通知の行き先、**メンテナンス表示**（env 1つで切替）、障害時の手順書（`docs/RUNBOOK.md`: 復元・ロールバック・鍵の取り替え・決済障害） | 手順書どおりにステージングで復元とロールバックができた | 未着手 |
 | 8 | **Stripe 本番化** | スクリプト化: 本番 Webhook の作成（`scripts/stripe-live-setup.ts`、キーはオーナーが手元で渡す）、決済手段の確認、明細の表示名、Connect の設定確認。生産者に**本番での振込先登録をやり直してもらう**案内（画面とメール）。本番公開チェックに「本番の Connect 登録済み農家の数」 | オーナーが少額の実決済 → 返金まで通した | 未着手 |
-| 9 | **切り替えと公開** | ステージングで通しの確認（§4）→ 本番の D1 にマイグレーション（デモなし）→ 運営アカウント作成（`admin:promote` → 二段階認証）→ `DEMO_MODE=false` → 実際の生産者の出店 → 本番公開チェックが全部 OK → 公開 → Search Console に sitemap。最後に Vercel プロジェクトと Neon を削除（オーナーの「はい」の後） | 公開。STATUS 3節に記録 | 未着手 |
+| 9 | **切り替えと公開** | ステージングで通しの確認（§4）→ 本番の Neon にマイグレーション（デモなし）→ 運営アカウント作成（`admin:promote` → 二段階認証）→ `DEMO_MODE=false` → 実際の生産者の出店 → 本番公開チェックが全部 OK → 公開 → Search Console に sitemap。最後に Vercel プロジェクトを削除（オーナーの「はい」の後）。Neon は使い続ける | 公開。STATUS 3節に記録 | 未着手 |
 
 順番の理由: 1 で動かないと分かれば 2〜4 の作り方が変わるので最初に。2・3 が土台、4 でステージングができてから 5〜8 をステージングで確かめる。
 6（文章）はコードと独立しているので、2〜4 と並行で進めてよい。
@@ -54,7 +54,7 @@
 
 - [ ] 使う**独自ドメイン名**と、転送先の **Gmail アドレス**を教える（Gmail はサイトには載せない）
 - [ ] Cloudflare で **Workers Paid プラン（月 $5）** にする（Next.js のサイズが無料枠の上限を超える見込み）
-- [ ] Cloudflare の **API トークン**（Workers・D1・R2・DNS・Access の編集）と Account ID を、GitHub の Environments `staging`・`production` に secret として登録（手順は Phase 4 で書く）
+- [ ] Cloudflare の **API トークン**（Workers・Hyperdrive・R2・DNS・Access の編集）と Account ID を、GitHub の Environments `staging`・`production` に secret として登録（手順は Phase 4 で書く）
 - [ ] Resend のアカウント（無料枠で可）
 
 **公開までに**
