@@ -81,6 +81,7 @@ farm_bank_accounts (farm 1─1)  ← 振込先口座。口座番号は暗号化�
 | `refunds` | 返金台帳（複数回の部分返金・任意金額返金・理由・実行者・`stripeRefundId`） |
 | `farms.sellerName/sellerEmail/discloseOnRequest/returnPolicyNote` | 生産者ごとの特定商取引法の表記（売主は生産者, `0021`）。住所・電話は `farms` の値を使い、`discloseOnRequest` なら公開ページに載せず「請求により開示」。そろうまで `/farms/[slug]/tokushoho` は準備中（`lib/seller-disclosure.ts`） |
 | `inquiries` | お問い合わせ・運営への報告・販売者情報の開示請求（取引DPF法, `0022`）。`topic`（`config/inquiry.ts`）・`status` open/closed・対象の `farmId`/`productId`（消えたら null）。ログインなしでも送れるので送信元 IP とメールの両方で回数制限 |
+| `terms_consents` | 規約への同意の記録（Phase 5 ⑥, `0023`）。`document` terms/privacy・`version`（`config/content.ts` の `updatedAt`）・`context` signup/order/farm_application/reconsent・注文時は `orderId`。足すだけで書き換えない。現在の版に同意していない人は注文画面で同意が必須（`services/consents.ts`） |
 
 ## DB制約（CHECK / FK / 部分ユニーク, `0020_db_hardening.sql`）
 

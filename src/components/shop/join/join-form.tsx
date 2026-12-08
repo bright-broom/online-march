@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { cultivationMethods, type CultivationKey } from "@/config/catalog";
+import { consentCopy } from "@/config/consent";
 import { routes } from "@/config/nav";
 import { prefectures, shippingPolicy } from "@/config/shipping";
 import { submitFarmApplication } from "@/server/actions/join";
@@ -169,10 +170,19 @@ export function JoinForm({ defaults = {} }: { defaults?: JoinFormDefaults }) {
       </FieldSet>
 
       <div className="flex flex-col items-start gap-3 border-t pt-8 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-muted-foreground text-xs leading-relaxed">
-          送信により<Link href={routes.legal.terms} className="text-primary hover:underline">利用規約</Link>
-          に同意したものとみなします。
-        </p>
+        <div className="space-y-1">
+          <Field orientation="horizontal" data-invalid={!!fe?.agreeTerms?.length || undefined}>
+            <Checkbox id="agreeTerms" name="agreeTerms" aria-invalid={!!fe?.agreeTerms?.length || undefined} />
+            <FieldLabel htmlFor="agreeTerms" className="text-xs leading-relaxed font-normal">
+              <span>
+                {consentCopy.applicationLabel}（
+                <Link href={routes.legal.terms} target="_blank" className="text-primary underline underline-offset-4">利用規約</Link>・
+                <Link href={routes.legal.privacy} target="_blank" className="text-primary underline underline-offset-4">プライバシーポリシー</Link>）
+              </span>
+            </FieldLabel>
+          </Field>
+          <FieldError errors={fe?.agreeTerms?.map((message) => ({ message }))} />
+        </div>
         <SubmitButton pending={pending} className="h-12 w-full rounded-full px-8 text-base sm:w-auto">
           出店を申請する
         </SubmitButton>

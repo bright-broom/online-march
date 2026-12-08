@@ -11,6 +11,7 @@ import { randomCode, slugify } from "@/lib/ids";
 import { farmApplicationSchema } from "@/lib/validators/join";
 import { assertRole } from "@/server/auth/guards";
 import { notifyMany } from "@/server/services/notify";
+import { recordConsent } from "@/server/services/consents";
 import { ActionError, formToObject, parseInput, runAction, type ActionResult } from "./_utils";
 
 /**
@@ -65,6 +66,9 @@ export async function submitFarmApplication(
         .returning({ id: farms.id });
       if (!inserted.length) throw new ActionError("すでに出店申請を受け付けています。審査結果をお待ちください");
     }
+
+    // 規約への同意（Phase 5 ⑥）: 申請（出し直しも）のたびに、その時点の版を残す
+    await recordConsent({ userId: me.id, context: "farm_application" });
 
     const admins = await db.select({ id: user.id }).from(user).where(eq(user.role, "admin"));
     await notifyMany(

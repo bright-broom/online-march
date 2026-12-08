@@ -2,6 +2,7 @@ import { createOTP } from "@better-auth/utils/otp";
 import { symmetricDecrypt } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { withTermsConsent } from "@/lib/consent";
 
 vi.mock("next/cache", () => ({ revalidateTag: vi.fn(), updateTag: vi.fn(), cacheTag: vi.fn(), cacheLife: vi.fn() }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ set: vi.fn(), get: vi.fn(), getAll: () => [] }), headers: async () => new Headers() }));
@@ -39,7 +40,7 @@ let userId = "";
 let backupCodes: string[] = [];
 
 beforeAll(async () => {
-  await auth.api.signUpEmail({ body: { email, password, name: "運営 二段階" }, headers: new Headers(ip()) });
+  await auth.api.signUpEmail({ body: withTermsConsent({ email, password, name: "運営 二段階" }), headers: new Headers(ip()) });
   userId = (await db.query.user.findFirst({ where: eq(s.user.email, email) }))!.id;
   await db.update(s.user).set({ role: "admin" }).where(eq(s.user.id, userId));
 });

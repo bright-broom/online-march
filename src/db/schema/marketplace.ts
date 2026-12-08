@@ -874,3 +874,29 @@ export const inquiries = pgTable(
 
 export type InquiryTopic = (typeof inquiryTopic.enumValues)[number];
 export type Inquiry = typeof inquiries.$inferSelect;
+
+/**
+ * 規約への同意の記録（Phase 5 ⑥, docs/LAUNCH_PLAN.md）。どの版（config/content.ts の legalContent[doc].updatedAt）に、
+ * いつ・どの場面で同意したか。会員登録・注文ごと・出店申請・規約改定後の再同意で1行ずつ足す（書き換えない）。
+ * 退会したら本人のデータとして消える（cascade）。
+ */
+export const legalDocument = pgEnum("legal_document", ["terms", "privacy"]);
+export const consentContext = pgEnum("consent_context", ["signup", "order", "farm_application", "reconsent"]);
+export const termsConsents = pgTable(
+  "terms_consents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    document: legalDocument("document").notNull(),
+    version: text("version").notNull(),
+    context: consentContext("context").notNull(),
+    /** 注文時の同意なら、その注文（どの版の規約で売買したかを後から引ける） */
+    orderId: uuid("order_id").references(() => orders.id, { onDelete: "set null" }),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("terms_consents_user_doc_idx").on(t.userId, t.document, t.acceptedAt), index("terms_consents_order_idx").on(t.orderId)],
+);
+export type LegalDocument = (typeof legalDocument.enumValues)[number];
+export type ConsentContext = (typeof consentContext.enumValues)[number];

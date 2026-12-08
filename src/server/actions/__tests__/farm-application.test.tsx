@@ -44,6 +44,7 @@ const form = (farmName: string) => {
   };
   for (const [k, v] of Object.entries(fields)) fd.set(k, v);
   fd.append("cultivationMethods[]", "reduced");
+  fd.set("agreeTerms", "on");
   return fd;
 };
 

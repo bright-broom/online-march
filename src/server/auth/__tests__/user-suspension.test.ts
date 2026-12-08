@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { withTermsConsent } from "@/lib/consent";
 
 /**
  * 運営によるユーザーの利用停止・匿名化（#21）。
@@ -32,7 +33,7 @@ const signIn = (email: string) => auth.api.signInEmail({ body: { email, password
 const cookieOf = (res: Response) => res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
 async function signUp(tag: string, role: "customer" | "farmer" | "admin" = "customer") {
   const email = `${tag}-${Date.now()}@awaji-test.jp`;
-  await auth.api.signUpEmail({ body: { email, password, name: `利用停止 ${tag}` }, headers: new Headers(ip()) });
+  await auth.api.signUpEmail({ body: withTermsConsent({ email, password, name: `利用停止 ${tag}` }), headers: new Headers(ip()) });
   const u = (await db.query.user.findFirst({ where: eq(s.user.email, email) }))!;
   if (role !== "customer") await db.update(s.user).set({ role }).where(eq(s.user.id, u.id));
   return { ...u, role };

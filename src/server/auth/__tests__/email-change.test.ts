@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { withTermsConsent } from "@/lib/consent";
 
 /**
  * メールアドレスの確認と変更（#16）。打ち間違えたアドレスで登録しても、自分で気づいて直せること。
@@ -30,7 +31,7 @@ const lastMailTo = (to: string) => sendEmail.mock.calls.map(([m]) => m).filter((
 const userBy = (email: string) => db.query.user.findFirst({ where: eq(s.user.email, email) });
 
 async function signUpAndIn(email: string) {
-  await auth.api.signUpEmail({ body: { email, password, name: "変更 テスト" }, headers: headers() });
+  await auth.api.signUpEmail({ body: withTermsConsent({ email, password, name: "変更 テスト" }), headers: headers() });
   const res = await auth.api.signInEmail({ body: { email, password }, headers: headers(), asResponse: true });
   return res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
 }

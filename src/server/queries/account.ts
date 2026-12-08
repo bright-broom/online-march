@@ -1,5 +1,6 @@
 import "server-only";
 import { comparePricePolicy } from "@/config/catalog";
+import { consentStatus } from "@/server/services/consents";
 import { and, count, desc, eq, inArray, isNull, ne, sql, sum } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { db } from "@/db";
@@ -461,4 +462,9 @@ export async function getProfile(userId: string) {
     .from(user)
     .where(eq(user.id, userId));
   return row ?? null;
+}
+
+/** 規約への同意の状態（Phase 5 ⑥, 注文画面の同意欄）。本人のログインごとに変わるのでキャッシュしない */
+export async function getConsentStatus(userId: string) {
+  return consentStatus(userId);
 }
