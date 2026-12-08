@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { comparePricePolicy } from "@/config/catalog";
+import { cronJobs } from "@/config/cron";
 import { jobs } from "@/server/jobs";
 import vercelConfig from "../../../vercel.json";
 
@@ -10,6 +11,7 @@ describe("二重価格を使わない決定", () => {
   });
   it("毎日の見直しは定期実行から外れ、止まっている警告の対象にもならない", () => {
     expect((vercelConfig.crons ?? []).map((c) => c.path)).not.toContain("/api/cron/compare-prices");
+    expect(cronJobs.map((c) => c.job as string)).not.toContain("compare-prices"); // Cloudflare の Cron Triggers
     expect(jobs["compare-prices"]).toMatchObject({ manualOnly: true });
   });
 });

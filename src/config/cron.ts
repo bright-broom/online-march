@@ -11,6 +11,5 @@ export const cronJobs = [
   { job: "review-requests", schedule: "0 1 * * *" },
   { job: "close-payouts", schedule: "0 16 * * *" },
   { job: "backup-db", schedule: "30 17 * * *" },
-  { job: "compare-prices", schedule: "45 19 * * *" },
   { job: "cleanup-logs", schedule: "0 18 * * *" },
 ] as const;
