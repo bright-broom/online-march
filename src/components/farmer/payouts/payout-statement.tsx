@@ -19,14 +19,12 @@ export const statementPrintCss = `
 const yen = (n: number) => `¥${formatNumber(n)}`;
 
 /**
- * 支払通知書（#10）。精算1件ごと。運営の登録番号が設定されていれば、販売手数料の適格請求書を兼ねる
- * （発行者・登録番号・取引年月日＝対象期間・内容・10% 対象の額と消費税額・受領者）。
+ * 支払通知書（#10）。精算1件ごと。運営は適格請求書発行事業者に登録しないので、適格請求書は兼ねない（docs/DECISIONS.md §1.8）。
  * 販売手数料は税込み（商品代金の税込額に料率を掛けたもの）として扱い、消費税額は 10% 対象の合計から1回切り捨てで出す（config/tax.ts）。
  */
 export function PayoutStatementDocument({ statement, farm, issuedAt }: { statement: PayoutStatement; farm: Pick<Farm, "name" | "representative" | "postalCode" | "prefecture" | "city" | "addressLine">; issuedAt: Date }) {
   const { payout: p, orders, clawbacks } = statement;
   const c = siteConfig.company;
-  const regNo = c.invoiceRegistrationNumber;
   const commissionTax = taxIncluded(p.commission, taxConfig.commissionRate);
   const payDate = p.paidAt ? formatDate(p.paidAt) : p.scheduledFor ? `${formatDate(fromYmd(p.scheduledFor))}（予定）` : "—";
   return (
@@ -34,7 +32,6 @@ export function PayoutStatementDocument({ statement, farm, issuedAt }: { stateme
       <header className="flex items-start justify-between gap-6">
         <div>
           <h1 className="heading-display text-2xl tracking-[0.3em]">支払通知書</h1>
-          {regNo && <p className="text-muted-foreground mt-1 text-xs">兼 適格請求書（販売手数料）</p>}
         </div>
         <dl className="text-right text-xs leading-relaxed">
           <div><dt className="text-muted-foreground inline">発行日 </dt><dd className="inline">{formatDate(issuedAt)}</dd></div>
@@ -54,7 +51,6 @@ export function PayoutStatementDocument({ statement, farm, issuedAt }: { stateme
         <div className="space-y-1 text-xs sm:text-right">
           <p className="flex items-center gap-2 font-serif text-sm font-semibold sm:justify-end"><LogoMark className="size-6" />{siteConfig.name}</p>
           <p className="font-medium">{c.operator}</p>
-          {regNo && <p className="num">登録番号 {regNo}</p>}
           <p className="text-muted-foreground">〒{formatPostalCode(c.postalCode.replace("-", ""))} {c.address}</p>
         </div>
       </div>
@@ -112,7 +108,6 @@ export function PayoutStatementDocument({ statement, farm, issuedAt }: { stateme
 
       <p className="text-muted-foreground mt-8 text-[11px] leading-relaxed">
         商品代金・送料は、お客さまからお預かりした代金（税込）をそのままお支払いするものです。販売手数料は税込みで、消費税額は{taxConfig.commissionRate}%対象の合計から1円未満を切り捨てて計算しています。
-        {!regNo && " 運営の登録番号の記載は、登録の完了後に追加されます。"}
       </p>
     </article>
   );

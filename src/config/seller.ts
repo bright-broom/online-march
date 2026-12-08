@@ -65,3 +65,12 @@ export const operatorInfoCopy = {
   directoryLead: "当サイトでは、各生産者が売主として商品を販売しています。販売事業者ごとの表記は、次の一覧からご覧ください。",
   directoryEmpty: "現在、販売中の生産者はいません。",
 } as const;
+
+/** 領収書（売主＝生産者ごとに1枚。components/mypage/receipt-view.tsx） */
+export const receiptCopy = {
+  issuerLabel: "発行者（販売事業者）",
+  /** {platform} はサイト名 */
+  agentNote: "代金は{platform}の運営者が販売事業者に代わって受領しました（代理受領）",
+  /** {count} は枚数 */
+  multiple: "複数の生産者から購入されたため、領収書は生産者ごとに{count}枚に分かれています。",
+} as const;

@@ -1,17 +1,13 @@
 import { eq } from "drizzle-orm";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 /**
- * インボイス対応（#10）。オーナーの決定（Issue #10 のコメント）:
- * 運営は登録済み／予定 → 番号が設定されていれば領収書・支払通知書に出す／商品 8%・送料 10%／生産者の番号は任意で登録／支払通知書を作る。
+ * インボイス対応（#10）と売主の決定（2026-12-05, docs/DECISIONS.md §1.8）:
+ * 売主は各生産者・運営は登録しない → 領収書は生産者ごと、生産者の登録番号があればその領収書に出す／
+ * 商品 8%・送料 10%／支払通知書は適格請求書を兼ねない。
  */
-const company = vi.hoisted(() => ({ invoiceRegistrationNumber: "" }));
-vi.mock("@/config/site", async (orig) => {
-  const mod = await orig<typeof import("@/config/site")>();
-  return { ...mod, siteConfig: { ...mod.siteConfig, company: new Proxy(mod.siteConfig.company, { get: (t, k) => (k === "invoiceRegistrationNumber" ? company.invoiceRegistrationNumber : t[k as keyof typeof t]) }) } };
-});
 vi.mock("next/cache", () => ({ revalidateTag: vi.fn(), updateTag: vi.fn(), cacheTag: vi.fn(), cacheLife: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ unstable_rethrow: vi.fn(), redirect: vi.fn(), useRouter: () => ({}) }));
 
@@ -24,11 +20,10 @@ const s = await import("@/db/schema");
 const { createOrder, markOrderPaid } = await import("../orders");
 const { getOrderSummary, } = await import("@/server/queries/account");
 const { getPayoutStatement } = await import("@/server/queries/farmer");
-const { receiptTaxLines, receiptAmounts } = await import("@/lib/receipt");
+const { receiptTaxLines, receiptAmounts, sellerReceipts } = await import("@/lib/receipt");
 const { ReceiptView } = await import("@/components/mypage/receipt-view");
 const { PayoutStatementDocument } = await import("@/components/farmer/payouts/payout-statement");
 const { saveFarmInvoiceNumber } = await import("@/server/actions/farmer-shop");
-const { checkInvoiceNumber } = await import("@/server/queries/go-live");
 const { productTaxRateSchema } = await import("@/lib/validators/farmer");
 const { taxConfig } = await import("@/config/tax");
 
@@ -39,10 +34,6 @@ const form = (fields: Record<string, string>) => {
   for (const [k, v] of Object.entries(fields)) fd.set(k, v);
   return fd;
 };
-
-beforeEach(() => {
-  company.invoiceRegistrationNumber = "";
-});
 
 async function paidOrderWith(taxRate: number) {
   const buyer = (await db.query.user.findFirst({ where: eq(s.user.email, "customer@demo.awaji") }))!;
@@ -77,23 +68,32 @@ describe("領収書", () => {
     expect(lines.map((l) => l.rate)).toContain(8);
   });
 
-  const render = async (reg: string) => {
-    company.invoiceRegistrationNumber = reg;
+  it("生産者ごとの領収書の合計は、注文全体で受け取った額と一致する", async () => {
     const { order } = await paidOrderWith(8);
+    const receipts = sellerReceipts(order);
+    expect(receipts.length).toBe(order.farmOrders.length);
+    expect(receipts.reduce((a, r) => a + r.received, 0)).toBe(receiptAmounts(order)!.received);
+    for (const r of receipts) expect(r.taxLines.reduce((a, l) => a + l.amount, 0)).toBe(r.received);
+  });
+
+  const render = async (farmReg: string | null) => {
+    const { order, buyer } = await paidOrderWith(8);
+    const farm = (await db.query.farms.findFirst({ where: eq(s.farms.slug, "awa-farm") }))!;
+    await db.update(s.farms).set({ invoiceRegistrationNumber: farmReg }).where(eq(s.farms.id, farm.id));
+    const fresh = (await getOrderSummary(buyer.id, order.id))!;
+    await db.update(s.farms).set({ invoiceRegistrationNumber: null }).where(eq(s.farms.id, farm.id));
     return renderToStaticMarkup(
       createElement(ReceiptView, {
-        data: {
-          code: order.code, issuedAt: new Date(), total: order.total, refunded: 0, subtotal: order.subtotal, shippingTotal: order.shippingTotal,
-          discountTotal: order.discountTotal, paymentLabel: "テスト", defaultName: "山田",
-          items: order.farmOrders.flatMap((fo) => fo.items.map((it) => ({ name: it.productName, quantity: it.quantity, lineTotal: it.lineTotal, taxRate: it.taxRate }))),
-          taxLines: receiptTaxLines(order),
-        },
+        data: { orderCode: fresh.code, issuedAt: new Date(), paymentLabel: "テスト", defaultName: "山田", receipts: sellerReceipts(fresh) },
       }),
     );
   };
 
-  it("運営の登録番号が設定されていれば出す。軽減税率の商品に印と注記", async () => {
+  it("発行者は売主の生産者で、運営は代理受領と書く。生産者の登録番号があれば出す。軽減税率の商品に印と注記", async () => {
     const html = await render(REG);
+    const farm = (await db.query.farms.findFirst({ where: eq(s.farms.slug, "awa-farm") }))!;
+    expect(html).toContain(farm.sellerName.trim() || farm.name);
+    expect(html).toContain("代理受領");
     expect(html).toContain(`登録番号 ${REG}`);
     expect(html).toContain(taxConfig.reducedNote);
     // 注記だけでなく、商品の行にも印がある（注記の分と合わせて2つ以上）
@@ -102,8 +102,8 @@ describe("領収書", () => {
     expect(html).toMatch(/うち消費税/);
   });
 
-  it("未設定の間は番号を出さない（内訳は出す）", async () => {
-    const html = await render("");
+  it("生産者が登録していなければ番号を出さない（内訳は出す）。運営の番号は出さない", async () => {
+    const html = await render(null);
     expect(html).not.toContain("登録番号");
     expect(html).toMatch(/8%対象/);
   });
@@ -157,27 +157,16 @@ describe("支払通知書", () => {
     expect(await getPayoutStatement(other.id, payout.id)).toBeNull();
   });
 
-  it("販売手数料の消費税（10%）と振込額を出す。運営の登録番号があれば適格請求書を兼ねる", async () => {
+  it("販売手数料の消費税（10%）と振込額を出す。運営は登録しないので適格請求書は兼ねない", async () => {
     const { farm, payout } = await payoutOf("awa-farm");
     const statement = (await getPayoutStatement(farm.id, payout.id))!;
-    const html = (reg: string) => {
-      company.invoiceRegistrationNumber = reg;
-      return renderToStaticMarkup(createElement(PayoutStatementDocument, { statement, farm, issuedAt: new Date() }));
-    };
-    const withReg = html(REG);
-    expect(withReg).toContain("兼 適格請求書");
-    expect(withReg).toContain(`登録番号 ${REG}`);
-    expect(withReg).toContain("¥90"); // 1,000 × 10/110 = 90.9… → 90
-    expect(withReg).toContain("¥10,100");
-    expect(withReg).toContain("返金の相殺");
-    expect(html("")).not.toContain("適格請求書（販売手数料）");
+    const html = renderToStaticMarkup(createElement(PayoutStatementDocument, { statement, farm, issuedAt: new Date() }));
+    expect(html).toContain("¥90"); // 1,000 × 10/110 = 90.9… → 90
+    expect(html).toContain("¥10,100");
+    expect(html).toContain("返金の相殺");
+    expect(html).not.toContain("適格請求書");
+    expect(html).not.toContain("登録番号");
   });
 });
 
-describe("本番公開チェック", () => {
-  it("未設定は要確認、形が違えば止める、正しければ OK", () => {
-    expect(checkInvoiceNumber("").state).toBe("warning");
-    expect(checkInvoiceNumber("T123").state).toBe("blocker");
-    expect(checkInvoiceNumber(REG).state).toBe("ready");
-  });
-});
+
