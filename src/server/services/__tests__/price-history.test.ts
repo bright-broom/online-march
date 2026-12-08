@@ -7,6 +7,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * 判定そのものの境界は lib/__tests__/compare-price.test.ts。ここは記録の付け方と、お客さまに見える値への反映。
  */
 vi.mock("next/cache", () => ({ revalidateTag: vi.fn(), updateTag: vi.fn(), cacheTag: vi.fn(), cacheLife: vi.fn(), refresh: vi.fn() }));
+/**
+ * 2026-12-05 に二重価格は「使わない」と決まった（config/catalog.ts#comparePricePolicy.enabled = false）。
+ * 判定と記録の仕組みは戻せるように残すので、このファイルは有効にして確かめ、最後に「無効なら何も見せない」を確かめる。
+ */
+const policySwitch = vi.hoisted(() => ({ enabled: true }));
+vi.mock("@/config/catalog", async (orig) => {
+  const mod = await orig<typeof import("@/config/catalog")>();
+  return { ...mod, comparePricePolicy: new Proxy(mod.comparePricePolicy, { get: (t, k) => (k === "enabled" ? policySwitch.enabled : t[k as keyof typeof t]) }) };
+});
 vi.mock("next/navigation", () => ({ unstable_rethrow: vi.fn(), redirect: vi.fn() }));
 
 type Role = "farmer" | "admin";
@@ -67,6 +76,7 @@ beforeEach(async () => {
   await db.update(s.products).set({ status: "active" }).where(eq(s.products.id, product.id));
   await db.delete(s.variantPricePeriods).where(inArray(s.variantPricePeriods.variantId, product.variants.map((v) => v.id)));
   await db.update(s.productVariants).set({ displayCompareAtPrice: null }).where(eq(s.productVariants.productId, product.id));
+  policySwitch.enabled = true;
 });
 
 describe("販売の記録", () => {
@@ -89,6 +99,13 @@ describe("お客さまに見える通常価格", () => {
     await discountedTwoWeeksAgo();
     expect(await shown()).toBe(1000);
     expect(await customerSees()).toEqual([1000, 1000, 1000]);
+  });
+
+  it("二重価格を使わない設定（いまの既定）なら、条件を満たしていても商品ページ・一覧・お気に入りのどこにも出さない", async () => {
+    await discountedTwoWeeksAgo();
+    expect(await shown()).toBe(1000);
+    policySwitch.enabled = false;
+    expect(await customerSees()).toEqual([null, null, null]);
   });
 
   it("販売の記録がない通常価格は出さない（入れただけでは表示しない）", async () => {

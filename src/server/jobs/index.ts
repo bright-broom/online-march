@@ -26,8 +26,18 @@ import { syncDeliveries } from "@/server/services/shipping/delivery";
  * See docs/SHIPPING.md §Automation.
  */
 type JobResult = Record<string, number | string>;
-/** `maxAgeHours`: how long a job may go without a successful run before the operator is alerted. */
-type Job = { label: string; description: string; schedule: string; maxAgeHours: number; run: (now: Date) => Promise<JobResult> };
+/**
+ * `maxAgeHours`: how long a job may go without a successful run before the operator is alerted.
+ * `manualOnly`: 定期実行しない（/admin/automation の「今すぐ実行」だけ）。止まっている警告の対象にしない。
+ */
+export type Job = {
+  label: string;
+  description: string;
+  schedule: string;
+  maxAgeHours: number;
+  manualOnly?: boolean;
+  run: (now: Date) => Promise<JobResult>;
+};
 
 const DAY = 86_400_000;
 
@@ -157,8 +167,10 @@ export const jobs = {
   "compare-prices": {
     label: "通常価格の表示の見直し",
     description: `「通常価格」の打ち消し表示を販売の記録から見直します（値下げが${comparePricePolicy.maxSaleDays / 7}週間を超えたら表示をやめる。#11）`,
-    schedule: "毎日 早朝",
-    maxAgeHours: 30,
+    // 二重価格を使わない間（config/catalog.ts）は定期実行から外し、手動だけにする（止まっている警告の対象にもしない）
+    schedule: comparePricePolicy.enabled ? "毎日 早朝" : "手動のみ",
+    maxAgeHours: comparePricePolicy.enabled ? 30 : 0,
+    manualOnly: !comparePricePolicy.enabled,
     async run(now) {
       const changed = await refreshAllDisplayCompareAt(now);
       if (changed.length) expireTags(tags.products, ...changed.map((id) => tags.product(id)));
@@ -314,6 +326,7 @@ export async function alertOnStaleJobs(now = new Date()) {
     .limit(200);
   for (const r of rows) if (!lastSuccess.has(r.job)) lastSuccess.set(r.job, r.startedAt);
   const stale = (Object.keys(jobs) as JobName[]).filter((name) => {
+    if ((jobs[name] as Job).manualOnly) return false;
     const last = lastSuccess.get(name);
     return !last || now.getTime() - last.getTime() > jobs[name].maxAgeHours * 3_600_000;
   });

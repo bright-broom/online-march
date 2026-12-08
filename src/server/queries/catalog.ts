@@ -2,7 +2,7 @@ import "server-only";
 import type { SellerDisclosureInput } from "@/lib/seller-disclosure";
 import { and, asc, desc, eq, gte, ilike, inArray, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
-import { REMOVED_VARIANT_SORT, catalogLimits, priceRanges, type ProductSort } from "@/config/catalog";
+import { REMOVED_VARIANT_SORT, catalogLimits, comparePricePolicy, priceRanges, type ProductSort } from "@/config/catalog";
 import { db } from "@/db";
 import {
   announcements,
@@ -178,9 +178,10 @@ const variantAgg = () =>
       productId: productVariants.productId,
       minPrice: sql<number>`min(${productVariants.price})::int`.as("min_price"),
       // 打ち消し表示は販売の記録で確かめた値だけ（#11, services/price-history.ts）
-      compareAt: sql<number | null>`(array_agg(${productVariants.displayCompareAtPrice} order by ${productVariants.price} asc))[1]`.as(
-        "compare_at",
-      ),
+      compareAt: (comparePricePolicy.enabled
+        ? sql<number | null>`(array_agg(${productVariants.displayCompareAtPrice} order by ${productVariants.price} asc))[1]`
+        : sql<number | null>`null::int`
+      ).as("compare_at"),
       stock: sql<number>`coalesce(sum(${productVariants.stock}), 0)::int`.as("stock"),
       variantCount: sql<number>`count(*)::int`.as("variant_count"),
     })
@@ -416,7 +417,7 @@ export async function getProductBySlug(slug: string): Promise<ProductDetailDTO |
       label: v.label,
       weightGrams: v.weightGrams,
       price: v.price,
-      compareAt: v.displayCompareAtPrice && v.displayCompareAtPrice > v.price ? v.displayCompareAtPrice : null, // #11
+      compareAt: comparePricePolicy.enabled && v.displayCompareAtPrice && v.displayCompareAtPrice > v.price ? v.displayCompareAtPrice : null, // #11（使わない決定は config/catalog.ts）
       stock: p.status === "soldout" ? 0 : v.stock,
       isDefault: v.isDefault,
     })),

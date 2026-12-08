@@ -157,19 +157,22 @@ export function VariantsEditor({
                 </InputGroup>
                 <FieldError>{err("price")}</FieldError>
               </Field>
+              {/* 二重価格は使わない決定（config/catalog.ts#comparePricePolicy.enabled）の間は入力欄を出さない */}
+              {comparePricePolicy.enabled && (
               <Field data-invalid={!!err("compareAtPrice") || undefined}>
-                <FieldLabel htmlFor={`${r.key}-compare`}>通常価格（任意）</FieldLabel>
-                <InputGroup>
-                  <InputGroupInput id={`${r.key}-compare`} inputMode="numeric" value={r.compareAtPrice} placeholder="セール時のみ" onChange={(e) => update(i, { compareAtPrice: e.target.value })} aria-invalid={!!err("compareAtPrice") || undefined} />
-                  <InputGroupAddon align="inline-end"><InputGroupText>円</InputGroupText></InputGroupAddon>
-                </InputGroup>
-                <FieldError>{err("compareAtPrice")}</FieldError>
-                {r.compareAtNote ? (
-                  <FieldDescription className={r.compareAtNote.shown ? "text-xs" : "text-xs text-amber-800 dark:text-amber-300"}>{r.compareAtNote.message}</FieldDescription>
-                ) : (
-                  <FieldDescription className="text-xs">{comparePricePolicy.hint}</FieldDescription>
-                )}
-              </Field>
+                  <FieldLabel htmlFor={`${r.key}-compare`}>通常価格（任意）</FieldLabel>
+                  <InputGroup>
+                    <InputGroupInput id={`${r.key}-compare`} inputMode="numeric" value={r.compareAtPrice} placeholder="セール時のみ" onChange={(e) => update(i, { compareAtPrice: e.target.value })} aria-invalid={!!err("compareAtPrice") || undefined} />
+                    <InputGroupAddon align="inline-end"><InputGroupText>円</InputGroupText></InputGroupAddon>
+                  </InputGroup>
+                  <FieldError>{err("compareAtPrice")}</FieldError>
+                  {r.compareAtNote ? (
+                    <FieldDescription className={r.compareAtNote.shown ? "text-xs" : "text-xs text-amber-800 dark:text-amber-300"}>{r.compareAtNote.message}</FieldDescription>
+                  ) : (
+                    <FieldDescription className="text-xs">{comparePricePolicy.hint}</FieldDescription>
+                  )}
+                </Field>
+              )}
               <Field data-invalid={!!err("stock") || undefined}>
                 <FieldLabel htmlFor={`${r.key}-stock`}>在庫</FieldLabel>
                 <InputGroup>
