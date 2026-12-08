@@ -528,6 +528,7 @@ export async function getAdminOrder(id: string) {
           farm: { columns: { id: true, name: true, slug: true, city: true, stripeOnboarded: true } },
           items: true,
           events: { orderBy: (e, { asc }) => asc(e.occurredAt) },
+          refunds: { orderBy: (r, { desc: d }) => d(r.createdAt) },
         },
         orderBy: (f, { asc }) => asc(f.code),
       },

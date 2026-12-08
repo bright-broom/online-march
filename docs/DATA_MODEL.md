@@ -77,7 +77,14 @@ farm_bank_accounts (farm 1─1)  ← 振込先口座。口座番号は暗号化�
 | `coupons.oncePerUser` | お一人さま1回まで（#21）。docs/PAYMENTS.md |
 | `user.suspendedAt/suspendedReason` | 運営による利用停止（#21）。下の「利用停止」 |
 | `farm_members` | 農園のスタッフ（#24）。オーナーが招待（`email`・`access` all/shipping・`tokenHash`＝招待リンクの sha256・7日有効）→ 招待されたアドレスの**購入者**アカウントで参加すると `userId`・`acceptedAt` が入り、`tokenHash` は消える。1人1農園（`userId` 一意）・1農園5人まで（招待中を含む、`config/farm-staff.ts`）。ロールは変えない。外す＝行を消す（ガードが毎回 DB を見るので次のリクエストから入れない）。退会で所属と招待中の行も消す。スタッフのままでは出店申請できない |
-| `farm_orders.refundedAt/refundAmount` | 返金の事実（金額・日時）。返金は `services/refunds.ts#refundOrder` のみ。タイムラインに `refund` イベント |
+| `farm_orders.refundedAt/refundAmount` | 返金の事実（累計金額・初回日時）。返金は `services/refunds.ts#refundOrder` のみ。タイムラインに `refund` イベント |
+| `refunds` | 返金台帳（複数回の部分返金・任意金額返金・理由・実行者・`stripeRefundId`） |
+
+## DB制約（CHECK / FK / 部分ユニーク, `0020_db_hardening.sql`）
+
+- 主要な金額・在庫・数量・評価（1〜5）・税率・手数料率に PostgreSQL の `CHECK` 制約を設定。
+- `orders.user_id`・`farms.owner_id` は `ON DELETE RESTRICT`、`farm_orders.payout_id` / `clawback_payout_id` は `payouts.id` への FK（`set null`）。
+- `reviews` は `farm_order_id IS NULL` 時の重複投稿も防ぐ部分ユニークインデックス（`reviews_user_product_no_order_uq`）を持つ。
 
 ## 状態機械
 

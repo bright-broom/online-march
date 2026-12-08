@@ -1,8 +1,10 @@
 // Marketplace domain tables. See docs/DATA_MODEL.md for the ER overview and state machines.
 // Money = integer JPY. Rates = basis points (1000 = 10%). Weights = grams.
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   boolean,
+  check,
   date,
   index,
   integer,
@@ -84,6 +86,10 @@ const userRef = (name = "user_id") =>
   text(name)
     .notNull()
     .references(() => user.id, { onDelete: "cascade" });
+const userRefRestrict = (name = "user_id") =>
+  text(name)
+    .notNull()
+    .references(() => user.id, { onDelete: "restrict" });
 
 /* ─────────────── farms (出品者ショップ) ─────────────── */
 
@@ -91,7 +97,7 @@ export const farms = pgTable(
   "farms",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    ownerId: userRef("owner_id").unique(),
+    ownerId: userRefRestrict("owner_id").unique(),
     slug: text("slug").notNull().unique(),
     name: text("name").notNull(),
     tagline: text("tagline").notNull().default(""),
@@ -196,7 +202,12 @@ export const productVariants = pgTable(
     createdAt,
     updatedAt,
   },
-  (t) => [index("variants_product_idx").on(t.productId)],
+  (t) => [
+    index("variants_product_idx").on(t.productId),
+    check("variants_stock_nonneg_chk", sql`${t.stock} >= 0`),
+    check("variants_price_nonneg_chk", sql`${t.price} >= 0`),
+    check("variants_weight_pos_chk", sql`${t.weightGrams} > 0`),
+  ],
 );
 
 export const productImages = pgTable(
@@ -258,7 +269,7 @@ export const orders = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     code: text("code").notNull().unique(),
-    userId: userRef(),
+    userId: userRefRestrict(),
     status: orderStatus("status").notNull().default("pending_payment"),
     email: text("email").notNull(),
     subtotal: integer("subtotal").notNull(),
@@ -285,7 +296,17 @@ export const orders = pgTable(
     createdAt,
     updatedAt,
   },
-  (t) => [index("orders_user_idx").on(t.userId), index("orders_status_idx").on(t.status)],
+  (t) => [
+    index("orders_user_idx").on(t.userId),
+    index("orders_status_idx").on(t.status),
+    index("orders_status_created_idx").on(t.status, t.createdAt),
+    index("orders_stripe_session_idx").on(t.stripeSessionId),
+    index("orders_stripe_pi_idx").on(t.stripePaymentIntentId),
+    check("orders_subtotal_nonneg_chk", sql`${t.subtotal} >= 0`),
+    check("orders_shipping_nonneg_chk", sql`${t.shippingTotal} >= 0`),
+    check("orders_discount_nonneg_chk", sql`${t.discountTotal} >= 0`),
+    check("orders_total_nonneg_chk", sql`${t.total} >= 0`),
+  ],
 );
 
 /** Per-farm fulfilment unit. Farmers manage these. Shipment fields are inlined (1 shipment per farm order). */
@@ -341,9 +362,9 @@ export const farmOrders = pgTable(
     reminderSentAt: timestamp("reminder_sent_at", { withTimezone: true }),
     reviewRequestedAt: timestamp("review_requested_at", { withTimezone: true }),
     farmerNote: text("farmer_note").notNull().default(""),
-    payoutId: uuid("payout_id"),
+    payoutId: uuid("payout_id").references((): AnyPgColumn => payouts.id, { onDelete: "set null" }),
     /** payout that deducted this farm order's refund (set only when refunded after being settled) */
-    clawbackPayoutId: uuid("clawback_payout_id"),
+    clawbackPayoutId: uuid("clawback_payout_id").references((): AnyPgColumn => payouts.id, { onDelete: "set null" }),
     createdAt,
     updatedAt,
   },
@@ -351,6 +372,12 @@ export const farmOrders = pgTable(
     index("farm_orders_farm_status_idx").on(t.farmId, t.status),
     index("farm_orders_order_idx").on(t.orderId),
     index("farm_orders_ship_by_idx").on(t.shipByDate),
+    index("farm_orders_payout_idx").on(t.payoutId),
+    index("farm_orders_clawback_payout_idx").on(t.clawbackPayoutId),
+    check("farm_orders_subtotal_nonneg_chk", sql`${t.subtotal} >= 0`),
+    check("farm_orders_shipping_nonneg_chk", sql`${t.shippingFee} >= 0`),
+    check("farm_orders_discount_nonneg_chk", sql`${t.discount} >= 0`),
+    check("farm_orders_commission_bps_chk", sql`${t.commissionRateBps} >= 0 and ${t.commissionRateBps} <= 10000`),
   ],
 );
 
@@ -373,7 +400,13 @@ export const orderItems = pgTable(
     /** 購入時点の消費税率（%）。領収書の税率ごとの内訳に使う（#10）。後から商品の税率を変えても過去の注文は変わらない */
     taxRate: integer("tax_rate").notNull().default(8),
   },
-  (t) => [index("order_items_farm_order_idx").on(t.farmOrderId)],
+  (t) => [
+    index("order_items_farm_order_idx").on(t.farmOrderId),
+    check("order_items_qty_pos_chk", sql`${t.quantity} > 0`),
+    check("order_items_unit_price_nonneg_chk", sql`${t.unitPrice} >= 0`),
+    check("order_items_line_total_nonneg_chk", sql`${t.lineTotal} >= 0`),
+    check("order_items_tax_rate_chk", sql`${t.taxRate} >= 0 and ${t.taxRate} <= 100`),
+  ],
 );
 
 export const shipmentEvents = pgTable(
@@ -422,6 +455,10 @@ export const reviews = pgTable(
     index("reviews_product_idx").on(t.productId),
     index("reviews_farm_idx").on(t.farmId),
     uniqueIndex("reviews_user_product_order_uq").on(t.userId, t.productId, t.farmOrderId),
+    uniqueIndex("reviews_user_product_no_order_uq")
+      .on(t.userId, t.productId)
+      .where(sql`${t.farmOrderId} is null`),
+    check("reviews_rating_range_chk", sql`${t.rating} >= 1 and ${t.rating} <= 5`),
   ],
 );
 
@@ -494,25 +531,63 @@ export const payouts = pgTable(
     paidAt: timestamp("paid_at", { withTimezone: true }),
     createdAt,
   },
-  (t) => [index("payouts_farm_idx").on(t.farmId)],
+  (t) => [
+    index("payouts_farm_idx").on(t.farmId),
+    index("payouts_status_scheduled_idx").on(t.status, t.scheduledFor),
+    check("payouts_refund_adj_nonneg_chk", sql`${t.refundAdjustment} >= 0`),
+    check("payouts_order_count_nonneg_chk", sql`${t.orderCount} >= 0`),
+  ],
 );
 
-export const coupons = pgTable("coupons", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  code: text("code").notNull().unique(),
-  description: text("description").notNull().default(""),
-  type: couponType("type").notNull(),
-  value: integer("value").notNull(),
-  minSubtotal: integer("min_subtotal").notNull().default(0),
-  maxUses: integer("max_uses"),
-  /** お一人さま1回まで（キャンセルした注文は数えない）。#21 */
-  oncePerUser: boolean("once_per_user").notNull().default(false),
-  usedCount: integer("used_count").notNull().default(0),
-  startsAt: timestamp("starts_at", { withTimezone: true }),
-  endsAt: timestamp("ends_at", { withTimezone: true }),
-  isActive: boolean("is_active").notNull().default(true),
-  createdAt,
-});
+export const coupons = pgTable(
+  "coupons",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    code: text("code").notNull().unique(),
+    description: text("description").notNull().default(""),
+    type: couponType("type").notNull(),
+    value: integer("value").notNull(),
+    minSubtotal: integer("min_subtotal").notNull().default(0),
+    maxUses: integer("max_uses"),
+    /** お一人さま1回まで（キャンセルした注文は数えない）。#21 */
+    oncePerUser: boolean("once_per_user").notNull().default(false),
+    usedCount: integer("used_count").notNull().default(0),
+    startsAt: timestamp("starts_at", { withTimezone: true }),
+    endsAt: timestamp("ends_at", { withTimezone: true }),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt,
+  },
+  (t) => [
+    check("coupons_used_count_nonneg_chk", sql`${t.usedCount} >= 0`),
+    check("coupons_value_nonneg_chk", sql`${t.value} >= 0`),
+    check("coupons_min_subtotal_nonneg_chk", sql`${t.minSubtotal} >= 0`),
+  ],
+);
+
+/** 返金台帳（複数回の部分返金・任意金額返金・Stripe Refund ID の記録） */
+export const refunds = pgTable(
+  "refunds",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    farmOrderId: uuid("farm_order_id")
+      .notNull()
+      .references(() => farmOrders.id, { onDelete: "cascade" }),
+    amount: integer("amount").notNull(),
+    reason: text("reason").notNull().default(""),
+    actorSource: text("actor_source").$type<"admin" | "farmer" | "customer">().notNull().default("admin"),
+    actorId: text("actor_id").references(() => user.id, { onDelete: "set null" }),
+    stripeRefundId: text("stripe_refund_id"),
+    createdAt,
+  },
+  (t) => [
+    index("refunds_order_idx").on(t.orderId),
+    index("refunds_farm_order_idx").on(t.farmOrderId),
+    check("refunds_amount_pos_chk", sql`${t.amount} > 0`),
+  ],
+);
 
 /* ─────────────── platform ─────────────── */
 
@@ -694,6 +769,13 @@ export const farmOrdersRelations = relations(farmOrders, ({ one, many }) => ({
   farm: one(farms, { fields: [farmOrders.farmId], references: [farms.id] }),
   items: many(orderItems),
   events: many(shipmentEvents),
+  refunds: many(refunds),
+}));
+
+export const refundsRelations = relations(refunds, ({ one }) => ({
+  order: one(orders, { fields: [refunds.orderId], references: [orders.id] }),
+  farmOrder: one(farmOrders, { fields: [refunds.farmOrderId], references: [farmOrders.id] }),
+  actor: one(user, { fields: [refunds.actorId], references: [user.id] }),
 }));
 
 export const orderItemsRelations = relations(orderItems, ({ one }) => ({
@@ -729,6 +811,7 @@ export type OrderItem = typeof orderItems.$inferSelect;
 export type ShipmentEvent = typeof shipmentEvents.$inferSelect;
 export type Review = typeof reviews.$inferSelect;
 export type Payout = typeof payouts.$inferSelect;
+export type Refund = typeof refunds.$inferSelect;
 export type Coupon = typeof coupons.$inferSelect;
 export type Notification = typeof notifications.$inferSelect;
 export type Announcement = typeof announcements.$inferSelect;

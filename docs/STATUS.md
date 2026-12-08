@@ -21,7 +21,8 @@
    - 生産者の残りの一覧（`farmer/payouts/payouts-table.tsx` など）にも `mobileCard` を渡す（`docs/DESIGN.md`。受注・商品は済み）
    - 商品の構造化データに送料（`shippingDetails`）を足す。送料は重さ・箱・地域で変わるので `services/shipping` の計算から出す（`docs/ARCHITECTURE.md` §5.1）
    - 公開ページ（トップ・商品ページ）の見た目の点検。この環境では Unsplash の写真が読めないので、写真の出るプレビューか本番で見る（6節）
-5. （オーナーの判断が要る既定）#18 回答しないまま出荷期限を過ぎた依頼の扱い、#24 スタッフへのお知らせ、など（`docs/DECISIONS.md` §2 の後半）。勝手に決めない
+5. （オーナー）**0020 を本番に出す前に**、本番DBに CHECK・FK・ユニークへ違反する既存行がないか読み取りだけで確かめる（違反があると `db:migrate` が失敗しビルドが止まる。在庫マイナス・評価が1〜5の外・同じ人と商品で注文なしのレビューが2件以上・存在しない `payout_id` など）
+6. （オーナーの判断が要る既定）#18 回答しないまま出荷期限を過ぎた依頼の扱い、#24 スタッフへのお知らせ、など（`docs/DECISIONS.md` §2 の後半）。勝手に決めない
 
 ## 1. 本番環境の事実
 
@@ -336,6 +337,7 @@ PR #23 の確認で作るものの消し方（どれも運営画面で消せな�
 
 | 機能 | 実装 | 回帰テスト |
 | --- | --- | --- |
+| DB の守り（0020: 金額・在庫・評価の CHECK、`farm_orders.payout_id` 系 FK、`orders.user_id`/`farms.owner_id` の RESTRICT、不足インデックス、注文なしレビューの重複防止）／任意金額・複数回の一部返金（`refunds` 台帳）／古いログの定期削除（`cleanup-logs` Cron）／開発時のスマホ LAN ログイン（`LOCAL_ORIGIN`） | `drizzle/0020_db_hardening.sql`, `db/schema/marketplace.ts`, `services/refunds.ts`, `components/admin/orders/farm-order-controls.tsx`, `jobs/index.ts`, `config/ops.ts`, `vercel.json` | `services/__tests__/db-hardening.test.ts`, `refunds.test.ts` |
 | 作り物っぽい飾りの撤去（すりガラス・ホバー拡大・フェードイン・アイコンの箱・2分割のログイン画面・決まり文句） | `docs/DESIGN.md` §8 D-05〜D-11, `components/dashboard/stat-card.tsx`, `components/common/empty-state.tsx`, `app/(auth)/layout.tsx` | `design-lint.test.ts` |
 | 決済手段（PayPay / コンビニ払い / ウォレット） | `config/payments.ts`, `services/payments/stripe.ts` | `deferred-payment.test.ts` |
 | 決済の通し（ゴールデンルート） | — | `golden-route.test.ts` |

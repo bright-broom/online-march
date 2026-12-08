@@ -32,8 +32,9 @@ export type FarmOrderControlTarget = {
 
 export function FarmOrderControls({ orderId, fo, canRefund }: { orderId: string; fo: FarmOrderControlTarget; canRefund: boolean }) {
   const [shipOpen, setShipOpen] = useState(false);
+  const [partialOpen, setPartialOpen] = useState(false);
   const next = farmOrderTransitions[fo.status].filter((s) => MANUAL.includes(s));
-  const refundable = canRefund && !fo.refunded && ["paid", "preparing", "delivered", "cancelled"].includes(fo.status);
+  const refundable = canRefund && !fo.refunded && fo.refundAmount > 0 && ["paid", "preparing", "delivered", "cancelled"].includes(fo.status);
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -65,23 +66,72 @@ export function FarmOrderControls({ orderId, fo, canRefund }: { orderId: string;
         );
       })}
       {refundable && (
-        <ConfirmAction
-          trigger={<Button size="sm" variant="ghost" className="text-destructive"><RotateCcw />返金</Button>}
-          title={`${fo.code} を返金しますか？`}
-          description={
-            <>
-              この出荷単位の支払額 <span className="num text-foreground font-semibold">{formatYen(fo.refundAmount)}</span> を返金します。
-              {fo.status === "paid" || fo.status === "preparing" ? " 未発送のためキャンセル扱いになり在庫が戻ります。" : ""}
-              {fo.payoutId ? " この売上はすでに精算に含まれています。生産者への精算額の調整を別途行ってください。" : ""}
-            </>
-          }
-          confirmLabel="返金する"
-          destructive
-          action={() => refundOrder({ orderId, farmOrderId: fo.id })}
-        />
+        <>
+          <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setPartialOpen(true)}>
+            <RotateCcw />一部返金
+          </Button>
+          <ConfirmAction
+            trigger={<Button size="sm" variant="ghost" className="text-destructive"><RotateCcw />残額を全額返金</Button>}
+            title={`${fo.code} を返金しますか？`}
+            description={
+              <>
+                この出荷単位の残額 <span className="num text-foreground font-semibold">{formatYen(fo.refundAmount)}</span> を返金します。
+                {fo.status === "paid" || fo.status === "preparing" ? " 未発送のためキャンセル扱いになり在庫が戻ります。" : ""}
+                {fo.payoutId ? " この売上はすでに精算に含まれています。翌月の精算で自動相殺されます。" : ""}
+              </>
+            }
+            confirmLabel="返金する"
+            destructive
+            action={() => refundOrder({ orderId, farmOrderId: fo.id })}
+          />
+        </>
       )}
       <ShipDialog fo={fo} open={shipOpen} onOpenChange={setShipOpen} />
+      <PartialRefundDialog orderId={orderId} fo={fo} open={partialOpen} onOpenChange={setPartialOpen} />
     </div>
+  );
+}
+
+function PartialRefundDialog({ orderId, fo, open, onOpenChange }: { orderId: string; fo: FarmOrderControlTarget; open: boolean; onOpenChange: (o: boolean) => void }) {
+  const [amount, setAmount] = useState("");
+  const [reason, setReason] = useState("");
+  const [pending, run] = useRunAction();
+  return (
+    <Dialog open={open} onOpenChange={(o) => !pending && onOpenChange(o)}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>一部返金（{fo.code}）</DialogTitle>
+          <DialogDescription>
+            任意の金額を返金します（返金可能残額：{formatYen(fo.refundAmount)}）。残額すべてを入力すると全額返金扱いになります。
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(() => refundOrder({ orderId, farmOrderId: fo.id, amount: Number(amount), reason: reason.trim() || undefined }), {
+              onSuccess: () => {
+                setAmount("");
+                setReason("");
+                onOpenChange(false);
+              },
+            });
+          }}
+        >
+          <Field>
+            <FieldLabel htmlFor={`partial-amount-${fo.id}`}>返金額（円）</FieldLabel>
+            <Input id={`partial-amount-${fo.id}`} type="number" min={1} max={fo.refundAmount} value={amount} onChange={(e) => setAmount(e.target.value)} required placeholder={`1 〜 ${fo.refundAmount}`} />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor={`partial-reason-${fo.id}`}>理由（お客さまのメール・タイムラインに記載）</FieldLabel>
+            <Input id={`partial-reason-${fo.id}`} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="例：一部傷みがあったためお値引き返金" />
+          </Field>
+          <DialogFooter>
+            <SubmitButton pending={pending}>一部返金を実行</SubmitButton>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

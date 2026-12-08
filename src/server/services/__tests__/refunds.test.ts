@@ -36,7 +36,7 @@ describe("refunds", () => {
     await transitionFarmOrder(fos[0].id, "delivered", { source: "cron", now });
 
     const r = await refundOrder({ orderId: order.id });
-    expect(r).toEqual({ amount: fos[0].subtotal + fos[0].shippingFee - fos[0].discount, demo: true });
+    expect(r).toEqual({ amount: fos[0].subtotal + fos[0].shippingFee - fos[0].discount, demo: true, partial: false });
 
     const fo = await db.query.farmOrders.findFirst({ where: eq(s.farmOrders.id, fos[0].id), with: { events: true } });
     expect(fo!.status).toBe("refunded");

@@ -27,9 +27,11 @@ export async function inventory(target: ProvisioningTarget): Promise<Inventory> 
  */
 export async function purgeAllData(target: ProvisioningTarget) {
   await target.execute(sql`
-    truncate table job_runs, platform_settings, announcements, notifications, coupons, payouts,
-      messages, farm_follows, favorites, reviews, shipment_events, order_items, farm_orders, orders,
-      addresses, product_images, product_variants, products, farms, verification, account, session, rate_limit, "user"
+    truncate table admin_audit_logs, job_runs, platform_settings, announcements, notifications,
+      coupons, refunds, payouts, messages, farm_follows, favorites, reviews, shipment_events,
+      order_items, farm_orders, orders, addresses, variant_price_periods, product_images,
+      product_variants, products, farm_members, farm_bank_accounts, farms, two_factor,
+      verification, account, session, rate_limit, "user"
     restart identity cascade`);
   return inventory(target);
 }

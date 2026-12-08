@@ -40,17 +40,22 @@ export async function adminTransitionFarmOrder(input: {
   }, "ステータスを更新しました");
 }
 
-/** Refund a whole order or one farm order. Domain logic: services/refunds.ts */
-export async function refundOrder(input: { orderId: string; farmOrderId?: string }): Promise<ActionResult<{ amount: number; demo: boolean }>> {
+/** Refund a whole order, one farm order, or a partial amount of one farm order. Domain logic: services/refunds.ts */
+export async function refundOrder(input: { orderId: string; farmOrderId?: string; amount?: number; reason?: string }): Promise<ActionResult<{ amount: number; demo: boolean; partial: boolean }>> {
   return runAction(async () => {
     const me = await assertRole("admin");
     const data = parseInput(refundSchema, input);
-    const result = await refundOrderService(data);
+    const result = await refundOrderService(data, {
+      source: "admin",
+      actorId: me.id,
+      note: data.reason || "運営によりキャンセルしました",
+    });
     const order = await db.query.orders.findFirst({ where: eq(orders.id, data.orderId), columns: { code: true } });
     await recordAudit(me, {
-      action: "order.refund", target: data.farmOrderId ? { type: "farm_order", id: data.farmOrderId } : { type: "order", id: data.orderId },
-      summary: `注文 ${order?.code ?? data.orderId} を ${formatYen(result.amount)} 返金${data.farmOrderId ? "（出荷単位）" : ""}`,
-      detail: { orderId: data.orderId, farmOrderId: data.farmOrderId ?? null, amount: result.amount, demo: result.demo },
+      action: "order.refund",
+      target: data.farmOrderId ? { type: "farm_order", id: data.farmOrderId } : { type: "order", id: data.orderId },
+      summary: `注文 ${order?.code ?? data.orderId} を ${formatYen(result.amount)} ${result.partial ? "一部返金" : "返金"}${data.farmOrderId ? "（出荷単位）" : ""}`,
+      detail: { orderId: data.orderId, farmOrderId: data.farmOrderId ?? null, amount: result.amount, partial: result.partial, reason: data.reason || null, demo: result.demo },
     });
     refresh();
     return result;

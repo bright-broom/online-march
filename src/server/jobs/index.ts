@@ -6,7 +6,7 @@ import { opsConfig } from "@/config/ops";
 import { routes } from "@/config/nav";
 import { shippingPolicy } from "@/config/shipping";
 import { db } from "@/db";
-import { farmOrders, farms, jobRuns, orders, payouts, user } from "@/db/schema";
+import { farmOrders, farms, jobRuns, notifications, orders, payouts, rateLimit, user, verification } from "@/db/schema";
 import { tags } from "@/lib/cache-tags";
 import { addDays, startOfMonthYmd, toYmd } from "@/lib/dates";
 import { expireTags } from "@/server/cache";
@@ -207,7 +207,7 @@ export const jobs = {
         const gross = rows.reduce((a, r) => a + r.subtotal, 0);
         const ship = rows.reduce((a, r) => a + r.shippingFee, 0);
         const commission = rows.reduce((a, r) => a + r.commissionAmount, 0);
-        const refundAdjustment = clawbacks.reduce((a, r) => a + r.payoutAmount, 0);
+        const refundAdjustment = clawbacks.reduce((a, r) => a + Math.min(r.refundAmount ?? r.payoutAmount, r.payoutAmount), 0);
         const amount = gross + ship - commission - refundAdjustment;
         // below minimum (or negative after clawbacks) → everything carries over to next month
         if (amount < feeConfig.payout.minimumAmount && feeConfig.payout.carryOver) continue;
@@ -258,6 +258,40 @@ export const jobs = {
       ].filter(Boolean);
       if (problems.length) throw new Error(`${problems.join("・")}（成功 ${transferred}件・精算作成 ${created}件）`);
       return { created, transferred, awaitingManual };
+    },
+  },
+
+  "cleanup-logs": {
+    label: "古いログ・期限切れデータの削除",
+    description: `期限切れの認証トークンや、保持期間を過ぎたジョブ履歴（${opsConfig.retention.jobRunsDays}日）・既読通知・レート制限カウンタを削除します`,
+    schedule: "毎日 深夜",
+    maxAgeHours: 48,
+    async run(now) {
+      const jobCutoff = new Date(now.getTime() - opsConfig.retention.jobRunsDays * DAY);
+      const notifCutoff = new Date(now.getTime() - opsConfig.retention.readNotificationsDays * DAY);
+      const rateCutoffMs = now.getTime() - opsConfig.retention.rateLimitDays * DAY;
+      const expiredVerifications = await db
+        .delete(verification)
+        .where(lt(verification.expiresAt, now))
+        .returning({ id: verification.id });
+      const oldRateLimits = await db
+        .delete(rateLimit)
+        .where(lt(rateLimit.lastRequest, rateCutoffMs))
+        .returning({ id: rateLimit.id });
+      const oldJobRuns = await db
+        .delete(jobRuns)
+        .where(lt(jobRuns.startedAt, jobCutoff))
+        .returning({ id: jobRuns.id });
+      const oldNotifications = await db
+        .delete(notifications)
+        .where(and(isNotNull(notifications.readAt), lt(notifications.readAt, notifCutoff)))
+        .returning({ id: notifications.id });
+      return {
+        verifications: expiredVerifications.length,
+        rateLimits: oldRateLimits.length,
+        jobRuns: oldJobRuns.length,
+        notifications: oldNotifications.length,
+      };
     },
   },
 } satisfies Record<string, Job>;

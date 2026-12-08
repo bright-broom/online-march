@@ -51,6 +51,9 @@ export const refundSchema = z.object({
   orderId: z.uuid(),
   /** omit = refund the whole order */
   farmOrderId: z.uuid().optional(),
+  /** omit = full remaining balance; set = partial refund (requires farmOrderId) */
+  amount: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.coerce.number().int("整数で入力してください").min(1, "1円以上で入力してください").optional()),
+  reason: z.string().trim().max(200, "200文字以内で入力してください").optional(),
 });
 
 export const couponSchema = z

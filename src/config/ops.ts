@@ -8,4 +8,12 @@ export const opsConfig = {
     /** A dump smaller than this means the export went wrong (empty DB, failed query). */
     minBytes: 1024,
   },
+  retention: {
+    /** job_runs の保持日数 */
+    jobRunsDays: 90,
+    /** 既読 notifications の保持日数 */
+    readNotificationsDays: 90,
+    /** rate_limit カウンタの保持日数 */
+    rateLimitDays: 7,
+  },
 } as const;

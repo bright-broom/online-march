@@ -20,8 +20,10 @@ import { FarmOrderControls } from "./farm-order-controls";
 
 type FarmOrderDetail = AdminOrderDetail["farmOrders"][number];
 
-export const isFarmOrderRefunded = (fo: FarmOrderDetail) => fo.status === "refunded" || fo.refundedAt != null;
-export const farmOrderRefundAmount = (fo: FarmOrderDetail) => fo.refundAmount ?? Math.max(0, fo.subtotal + fo.shippingFee - fo.discount);
+export const farmOrderMaxRefundable = (fo: FarmOrderDetail) => Math.max(0, fo.subtotal + fo.shippingFee - fo.discount);
+export const isFarmOrderRefunded = (fo: FarmOrderDetail) =>
+  fo.status === "refunded" || (fo.refundedAt != null && (fo.refundAmount ?? 0) >= farmOrderMaxRefundable(fo));
+export const farmOrderRefundAmount = (fo: FarmOrderDetail) => Math.max(0, farmOrderMaxRefundable(fo) - (fo.refundAmount ?? 0));
 
 export function OrderDetailView({ order, canRefund }: { order: AdminOrderDetail; canRefund: boolean }) {
   const a = order.shippingAddress;
@@ -122,6 +124,7 @@ function FarmOrderCard({ orderId, fo, canRefund }: { orderId: string; fo: FarmOr
           <Link href={routes.admin.farm(fo.farm.id)} className="hover:underline">{fo.farm.name}</Link>
           <StatusBadge kind="farmOrder" status={fo.status} />
           {refunded && fo.status !== "refunded" && <ToneBadge tone="danger">返金済み</ToneBadge>}
+          {!refunded && (fo.refundAmount ?? 0) > 0 && <ToneBadge tone="warning">一部返金済み（{formatYen(fo.refundAmount!)}）</ToneBadge>}
         </CardTitle>
         <CardDescription className="num text-xs">{fo.code}</CardDescription>
         <CardAction className="text-muted-foreground text-right text-xs">
@@ -213,6 +216,24 @@ function FarmOrderCard({ orderId, fo, canRefund }: { orderId: string; fo: FarmOr
             <p className="text-muted-foreground text-xs">まだ記録はありません</p>
           )}
         </div>
+
+        {fo.refunds.length > 0 && (
+          <div>
+            <p className="text-muted-foreground mb-2 text-xs font-medium">返金履歴</p>
+            <ul className="divide-y rounded-xl border text-xs">
+              {fo.refunds.map((r) => (
+                <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                  <div>
+                    <span className="num text-destructive font-semibold">−{formatYen(r.amount)}</span>
+                    <span className="text-muted-foreground ml-2">{formatDateTime(r.createdAt)}</span>
+                    {r.reason && <span className="text-muted-foreground ml-2">（{r.reason}）</span>}
+                  </div>
+                  {r.stripeRefundId && <code className="bg-muted rounded px-1.5 py-0.5 text-[10px]">{r.stripeRefundId}</code>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {fo.farmerNote && <p className="bg-gold-soft/40 rounded-lg p-3 text-xs">生産者メモ：{fo.farmerNote}</p>}
 
