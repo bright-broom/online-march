@@ -1,10 +1,49 @@
-# STATUS — 現況と引き継ぎ（2026-09-27 時点）
+# STATUS — 現況と引き継ぎ（2026-12-08 時点）
 
 **このファイルは「いま何がどこまで出来ていて、次に何をすべきか」だけを書く。**
 仕組みの説明は各 doc（Doc map は `AGENTS.md`）にあり、ここでは重複させない。
 **作業したら、この doc の「未完」と「検証済み」を更新すること。**
 
 ## 0. いまの状態（最初にここだけ読む）
+
+### 0.0 引き継ぎメモ（2026-12-08。次に作業する人・AI はここから）
+
+**ここまでにやったこと（すべてローカルの `main` にマージ済み。push はまだ）**
+
+| 範囲 | 中身 | 主なコミット |
+| --- | --- | --- |
+| DB の守り | 0020（CHECK・FK・インデックス）、一部返金の台帳 `refunds`、古いログを消す cron `cleanup-logs` | `55f5186` |
+| 公開計画 | Cloudflare 移行・食べチョク型・規約の計画（`docs/LAUNCH_PLAN.md`）。DB は D1 にせず **Neon を Hyperdrive 経由で使う**、Azure は使わない（`docs/DECISIONS.md` §1.8） | `1dccbb8` `d008a14` |
+| Phase 1: Cloudflare Workers 化 | OpenNext・`wrangler.jsonc`・`worker.ts`・Cron Triggers（`config/cron.ts`）・`DB_DRIVER=hyperdrive`。Neon のチェック用ブランチでローカルプレビューし、オーナーが動作を確認。**本番はまだ Vercel のまま** | `a042963` `668ac53`（マージ `ec375a6`） |
+| Phase 5: 食べチョク型（売主は各生産者） | ①生産者ごとの特商法の表記 ②運営者情報 ③領収書を生産者名義・生産者ごとに（運営のインボイス番号は削除）④二重価格の停止 ⑤お問い合わせ・報告・開示請求（取引DPF法）⑥規約への同意の記録 ⑦チャージバック。マイグレーション 0021〜0024 | `6f0a12c`〜`a03bb53`（マージ `0a5276a`）、`9009e9f` |
+
+確認済み: マージ後の `main` で `npm run typecheck`・`npm run lint`・`npx vitest run`（75ファイル・506件）・`npm run deps:verify` が通る。
+守りを足したところは、わざと壊してテストが落ちることも確認した（各コミット本文の Verified red）。
+
+**次にやること（この順で）**
+
+1. **（オーナー）`git push origin main`**。AI の作業環境（サンドボックス）からは SSH で GitHub に届かないので、人が push する
+   （リモート `git@github.com:bright-broom/online-march.git`）
+2. **本番デプロイの確認**: Vercel の Ready と、ビルドログの `[db:migrate]` で 0020〜0024 が当たったこと。
+   本番 Neon（プロジェクト `wild-surf-10919519`・ブランチ `production`）で `select count(*) from drizzle.__drizzle_migrations` が 25、
+   テーブル `refunds`・`inquiries`・`terms_consents`・`payment_disputes`・`dispute_deductions` があること（読み取りだけで確かめる）。
+   0020 の制約に違反する既存行があるとビルドが止まる（本番は前の版のまま）。そのときは違反行を見せてオーナーの判断を待つ
+3. **（オーナー）本番 Stripe の Webhook**（自分のアカウント側の送信先）に `charge.dispute.created` / `updated` / `closed` を足す（`docs/PAYMENTS.md`「チャージバック」）
+4. **（オーナーの判断）** チャージバックの負担範囲。今は「生産者はその出荷の振込額まで、販売手数料分と異議の手数料は運営」で実装（Phase 6 の出店規約で決める）
+5. **（コード）Phase 6: 規約類を書く**（`docs/LAUNCH_PLAN.md` の表）。Phase 5 で入れた仕組み（代理受領・同意の記録・チャージバックの差し引き・開示請求）を
+   規約の根拠として書く。規約の版は `config/content.ts` の `legalContent.*.updatedAt`。進めると全員が次の注文で同意し直しになる（`config/consent.ts`）
+6. **（コード＋オーナー）Phase 2〜4: Cloudflare への本番切り替え**。オーナーから要るもの: 独自ドメイン、Gmail の転送先アドレス、
+   Workers Paid プラン（バンドルが gzip で約 5.8MB で無料枠の上限を超える）、Cloudflare の API トークン。切り替えまで `vercel.json` は残す
+
+**この環境（AI のサンドボックス）での注意**（詳しくは 6節）
+- `git push` 不可（SSH の名前解決が通らない）、`gh` の設定も読めない → push・Issue 操作は人が `!` 付きで実行する
+- npm は `npm_config_cache=$TMPDIR/npm-cache` を付ける（`~/.npm` に書けない）。`.next` を消したら `npx next typegen` で型を作り直す
+- Next のビルドはフォント取得で落ちる → Cloudflare 向けのローカル確認は 6節の「Workers のローカルプレビュー」の手順で
+- 返答は日本語で（オーナーの希望）
+
+以下（0.1 以降）は 2026-09-27 時点のまとめ。上の 0.0 と食い違うところは 0.0 が新しい。
+
+### 0.1 2026-09-27 時点
 
 - **機能は公開できるところまで出来ている。** コードで直せる P0・P1 と、`owner-decision` だった #10・#11・#18・#24・#25 はオーナーの決定どおり実装し、
   main にマージ済み（PR #23・#26・#27・#28、2026-09-26〜27）。決定と理由は **`docs/DECISIONS.md`**
@@ -328,6 +367,7 @@ PR #23 の確認で作るものの消し方（どれも運営画面で消せな�
 | 依存を追加すると CI の `npm ci` が落ちる | npm 11.6.2 でも `install`（`--package-lock-only` やクリーンな場所でも）は依存を解き直し、CI に必要な optional の `@emnapi/*` を lockfile から消す。**追加するパッケージの項目だけを既存の lockfile に足す**（version・resolved・integrity は別の場所で解決した lockfile から写す）→ `npx -y npm@11.6.2 ci --dry-run --ignore-scripts` が通ることを確認（`uqr` 追加時の手順, 2026-09-25） |
 | `git clone` が失敗（hooks や config を書けない） | サンドボックスの書き込み制限。`git clone --template= …` で hooks のコピーを省く。それでも `.git/config` を書けない場所なら `$TMPDIR` に clone する |
 | `npm run build` が失敗 | Google Fonts の取得がネットワーク制限で落ちる。`NEXT_FONT_GOOGLE_MOCKED_RESPONSES` で回避しても、Turbopack がフォント処理で子プロセスを起動できず落ちる。**ローカル build は通らなくて正常**。Vercel 側のビルドで確認する（完了条件は typecheck / lint / vitest） |
+| Workers のローカルプレビュー（Phase 1 で使った手順） | `NEXT_FONT_GOOGLE_MOCKED_RESPONSES=<モックの JS> NEXT_PRIVATE_STANDALONE=true NEXT_PRIVATE_OUTPUT_TRACE_ROOT=$PWD npx next build --webpack` → `npx opennextjs-cloudflare build --skipNextBuild` → `npx opennextjs-cloudflare preview`。DB は Neon のチェック用ブランチの接続文字列を Hyperdrive のローカル接続に渡す。前回のビルドが残した `.next/lock` があると次のビルドが止まるので消す。ローカルのポートを開けない設定のときは人が `!` 付きで実行する |
 | 開発サーバーを見たい | `npm run dev -- -p 3100`（`.claude/launch.json` の `web`）。PGlite の DB はプロセス1つだけが持つ（ADR #8）ので、テストを並行で走らせても本体の `.data/pglite` には触れない |
 | 本番の env を読みたい | `.deploy/env.sg` に `DATABASE_URL` がある。`set -a && source .deploy/env.sg && set +a` で読み込む（`source` だけでは export されない） |
 | `STRIPE_SECRET_KEY` を手元で使いたい | **取得できない**（Vercel で Sensitive 指定のため pull できない）。Stripe API を叩く確認は、本番に置いた運営画面（/admin/settings の決済手段）経由で行う |
