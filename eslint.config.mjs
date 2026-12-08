@@ -20,7 +20,7 @@ const eslintConfig = defineConfig([
     files: ["src/components/dashboard/data-table.tsx"],
     rules: { "react-hooks/incompatible-library": "off" },
   },
-  globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts", "drizzle/**", ".data/**"]),
+  globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts", "drizzle/**", ".data/**", ".open-next/**", ".wrangler/**", "cloudflare-env.d.ts"]),
 ]);
 
 export default eslintConfig;
