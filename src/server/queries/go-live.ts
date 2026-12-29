@@ -32,7 +32,7 @@ export type GoLiveCheck = {
 export function checkLegalDocs(draft: boolean, docs: Record<string, LegalDoc>): Pick<GoLiveCheck, "state" | "detail"> {
   const pending = Object.values(docs)
     .flatMap((d) => [d.intro, ...d.sections.flatMap((sec) => [sec.heading, ...sec.body])])
-    .filter((text) => text.includes("【要確認】")).length;
+    .filter((text) => text.includes("【要確認")).length // 「【要確認：…】」の形も数える;
   if (!draft && !pending) return { state: "ready", detail: "正式版が掲載されています" };
   const reasons = [draft && "下書き表示のまま", pending && `専門家確認待ち（【要確認】）が${pending}か所`].filter(Boolean);
   return { state: "blocker", detail: `${reasons.join("・")}です（src/config/content.ts）` };

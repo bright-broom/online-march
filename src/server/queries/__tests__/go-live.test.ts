@@ -197,6 +197,11 @@ describe("利用規約・プライバシーポリシーのチェック", () => {
     expect(r).toMatchObject({ state: "blocker", detail: expect.stringContaining("1か所") });
   });
 
+  it("「【要確認：理由】」の形も数える", async () => {
+    const { checkLegalDocs } = await import("../go-live");
+    expect(checkLegalDocs(false, { privacy: doc("体制を整備しています。【要確認：各社の契約】") }).state).toBe("blocker");
+  });
+
   it("下書き表示も【要確認】も無くなれば公開できる", async () => {
     const { checkLegalDocs } = await import("../go-live");
     expect(checkLegalDocs(false, { terms: doc("本文"), privacy: doc("本文") }).state).toBe("ready");
