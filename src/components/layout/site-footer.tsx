@@ -1,4 +1,4 @@
-import { ArrowUpRight, Clock, Mail, Phone } from "lucide-react";
+import { ArrowUpRight, Clock, Mail } from "lucide-react";
 import Link from "next/link";
 import { LogoMark } from "@/components/common/logo";
 import { footerNav, routes } from "@/config/nav";
@@ -23,12 +23,6 @@ export function SiteFooter() {
                 <Mail className="size-4 opacity-70" />
                 <a href={`mailto:${siteConfig.contact.email}`} className="hover:underline">
                   {siteConfig.contact.email}
-                </a>
-              </li>
-              <li className="flex items-center gap-2">
-                <Phone className="size-4 opacity-70" />
-                <a href={`tel:${siteConfig.contact.phone}`} className="num hover:underline">
-                  {siteConfig.contact.phone}
                 </a>
               </li>
               <li className="flex items-start gap-2">

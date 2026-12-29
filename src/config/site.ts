@@ -13,15 +13,15 @@ export const siteConfig = {
   contact: {
     /** 公開リポジトリの履歴に個人のアドレスを残さないよう、値は環境変数に置く（ビルド時に埋め込まれる） */
     email: process.env.NEXT_PUBLIC_CONTACT_EMAIL || "hello@awaji-marche.example",
-    phone: "0799-00-0000",
     hours: "平日 9:00〜17:00（土日祝・収穫繁忙期を除く）",
   },
   company: {
-    /** 特定商取引法に基づく表記 — 運営開始前に実データへ差し替え */
+    /**
+     * 運営者情報（/legal/operator）。運営は売主ではなく、住所と電話番号は載せずに請求があれば開示する
+     * （src/config/seller.ts の operatorInfoCopy）。氏名はメールと同じ理由で環境変数に置く。
+     */
     operator: "あわじ玉ねぎマルシェ運営事務局",
-    representative: "代表者名（要設定）",
-    postalCode: "656-0000",
-    address: "兵庫県南あわじ市（番地は請求があれば遅滞なく開示します）",
+    representative: process.env.NEXT_PUBLIC_OPERATOR_REPRESENTATIVE || "代表者名（要設定）",
   },
   social: {
     instagram: "https://instagram.com/",

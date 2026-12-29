@@ -18,3 +18,18 @@ describe("問い合わせメール", () => {
     expect(await contactEmail()).toMatch(/\.example$/);
   });
 });
+
+describe("代表者名", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const representative = async () => {
+    vi.resetModules();
+    return (await import("../site")).siteConfig.company.representative;
+  };
+
+  it("NEXT_PUBLIC_OPERATOR_REPRESENTATIVE を使い、未設定なら「要設定」のまま", async () => {
+    vi.stubEnv("NEXT_PUBLIC_OPERATOR_REPRESENTATIVE", "Test Owner");
+    expect(await representative()).toBe("Test Owner");
+    vi.stubEnv("NEXT_PUBLIC_OPERATOR_REPRESENTATIVE", "");
+    expect(await representative()).toContain("要設定");
+  });
+});

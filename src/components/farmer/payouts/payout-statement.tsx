@@ -52,7 +52,7 @@ export function PayoutStatementDocument({ statement, farm, issuedAt }: { stateme
         <div className="space-y-1 text-xs sm:text-right">
           <p className="flex items-center gap-2 font-serif text-sm font-semibold sm:justify-end"><LogoMark className="size-6" />{siteConfig.name}</p>
           <p className="font-medium">{c.operator}</p>
-          <p className="text-muted-foreground">〒{formatPostalCode(c.postalCode.replace("-", ""))} {c.address}</p>
+          <p className="text-muted-foreground">{c.representative}<br />{siteConfig.contact.email}</p>
         </div>
       </div>
 

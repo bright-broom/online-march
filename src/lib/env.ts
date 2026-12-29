@@ -15,6 +15,8 @@ const schema = z.object({
   NEXT_PUBLIC_SITE_URL: z.string().url().optional(),
   /** お客さま向けの問い合わせ先。画面では src/config/site.ts が読む。ここでは書き間違いをビルドで止める */
   NEXT_PUBLIC_CONTACT_EMAIL: z.string().email().optional(),
+  /** 運営者情報に載せる代表者の氏名 */
+  NEXT_PUBLIC_OPERATOR_REPRESENTATIVE: z.string().optional(),
   STRIPE_SECRET_KEY: z.string().optional(),
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
   /** Signing secret of the "Connected accounts" event destination (account.updated). */

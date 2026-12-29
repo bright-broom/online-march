@@ -97,9 +97,6 @@ export async function getGoLiveChecks(): Promise<GoLiveCheck[]> {
   const placeholders = [
     siteConfig.company.representative.includes("要設定") && "代表者名",
     siteConfig.contact.email.endsWith(".example") && "問い合わせメール",
-    siteConfig.contact.phone.includes("00-0000") && "電話番号",
-    siteConfig.company.postalCode.endsWith("-0000") && "郵便番号",
-    siteConfig.company.address.includes("番地は請求があれば") && "住所",
     Object.values(siteConfig.social).some((url) => /^https:\/\/[^/]+\/?$/.test(url)) && "SNSのリンク",
   ].filter(Boolean) as string[];
 
@@ -243,7 +240,7 @@ export async function getGoLiveChecks(): Promise<GoLiveCheck[]> {
       key: "legal",
       label: "特定商取引法の表記・運営者情報",
       state: placeholders.length ? "blocker" : "ready",
-      detail: placeholders.length ? `${placeholders.join("・")}が仮の値です（src/config/site.ts。問い合わせメールは環境変数 NEXT_PUBLIC_CONTACT_EMAIL）` : "実データが設定されています",
+      detail: placeholders.length ? `${placeholders.join("・")}が仮の値です（src/config/site.ts。代表者名と問い合わせメールは環境変数 NEXT_PUBLIC_OPERATOR_REPRESENTATIVE・NEXT_PUBLIC_CONTACT_EMAIL）` : "実データが設定されています",
     },
     { key: "legal-docs", label: "利用規約・プライバシーポリシー", ...checkLegalDocs(legalDraft, legalContent) },
   ];
