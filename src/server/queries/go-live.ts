@@ -97,7 +97,6 @@ export async function getGoLiveChecks(): Promise<GoLiveCheck[]> {
   const placeholders = [
     siteConfig.company.representative.includes("要設定") && "代表者名",
     siteConfig.contact.email.endsWith(".example") && "問い合わせメール",
-    Object.values(siteConfig.social).some((url) => /^https:\/\/[^/]+\/?$/.test(url)) && "SNSのリンク",
   ].filter(Boolean) as string[];
 
   const paymentMethods = await paymentMethodsCheck();

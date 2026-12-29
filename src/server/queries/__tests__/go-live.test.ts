@@ -65,6 +65,13 @@ describe("go-live checks", () => {
     expect(stateOf(checks, "email").state).toBe("blocker"); // password reset only works by email
   });
 
+  it("clears the operator info once the representative and contact email are set", async () => {
+    vi.stubEnv("NEXT_PUBLIC_CONTACT_EMAIL", "support@marche.test");
+    expect(stateOf(await load(), "legal")).toMatchObject({ state: "blocker", detail: expect.stringContaining("代表者名") });
+    vi.stubEnv("NEXT_PUBLIC_OPERATOR_REPRESENTATIVE", "Test Owner");
+    expect(stateOf(await load(), "legal").state).toBe("ready");
+  });
+
   it("clears once live keys and secrets are configured", async () => {
     for (const [k, v] of Object.entries(liveEnv)) vi.stubEnv(k, v);
     await recordJobRuns();

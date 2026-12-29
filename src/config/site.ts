@@ -13,7 +13,7 @@ export const siteConfig = {
   contact: {
     /** 公開リポジトリの履歴に個人のアドレスを残さないよう、値は環境変数に置く（ビルド時に埋め込まれる） */
     email: process.env.NEXT_PUBLIC_CONTACT_EMAIL || "hello@awaji-marche.example",
-    hours: "平日 9:00〜17:00（土日祝・収穫繁忙期を除く）",
+    hours: "メールは24時間受付、返信は平日",
   },
   company: {
     /**
@@ -22,11 +22,6 @@ export const siteConfig = {
      */
     operator: "あわじ玉ねぎマルシェ運営事務局",
     representative: process.env.NEXT_PUBLIC_OPERATOR_REPRESENTATIVE || "代表者名（要設定）",
-  },
-  social: {
-    instagram: "https://instagram.com/",
-    x: "https://x.com/",
-    line: "https://line.me/",
   },
 } as const;
 

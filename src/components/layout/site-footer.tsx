@@ -1,11 +1,9 @@
-import { ArrowUpRight, Clock, Mail } from "lucide-react";
+import { Clock, Mail } from "lucide-react";
 import Link from "next/link";
 import { LogoMark } from "@/components/common/logo";
 import { footerNav, routes } from "@/config/nav";
 import { siteConfig } from "@/config/site";
 import { ShopCopyrightYear } from "./shop-copyright-year";
-
-const socialLabels: Record<keyof typeof siteConfig.social, string> = { instagram: "Instagram", x: "X", line: "LINE" };
 
 export function SiteFooter() {
   return (
@@ -29,21 +27,6 @@ export function SiteFooter() {
                 <Clock className="mt-1 size-4 shrink-0 opacity-70" />
                 <span className="text-xs leading-relaxed">{siteConfig.contact.hours}</span>
               </li>
-            </ul>
-            <ul className="flex flex-wrap gap-2">
-              {(Object.keys(siteConfig.social) as (keyof typeof siteConfig.social)[]).map((k) => (
-                <li key={k}>
-                  <a
-                    href={siteConfig.social[k]}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="border-sea-foreground/25 hover:bg-sea-foreground/10 inline-flex h-9 items-center gap-1 rounded-full border px-3.5 text-xs transition-colors"
-                  >
-                    {socialLabels[k]}
-                    <ArrowUpRight className="size-3 opacity-70" />
-                  </a>
-                </li>
-              ))}
             </ul>
           </div>
 
