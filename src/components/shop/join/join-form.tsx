@@ -177,6 +177,7 @@ export function JoinForm({ defaults = {} }: { defaults?: JoinFormDefaults }) {
               <span>
                 {consentCopy.applicationLabel}（
                 <Link href={routes.legal.terms} target="_blank" className="text-primary underline underline-offset-4">利用規約</Link>・
+                <Link href={routes.legal.producer} target="_blank" className="text-primary underline underline-offset-4">出店規約</Link>・
                 <Link href={routes.legal.privacy} target="_blank" className="text-primary underline underline-offset-4">プライバシーポリシー</Link>）
               </span>
             </FieldLabel>

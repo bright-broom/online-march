@@ -5,6 +5,7 @@ import { legalContent } from "@/config/content";
  * 古い版にしか同意していない人は次の注文で同意し直す（checkout の同意欄が必須になる）。
  */
 export const legalVersions = {
+  /** 出店規約は利用規約の一部（第1条）。出店規約だけを変えたときも、利用規約の updatedAt を進めて同意を取り直す */
   terms: legalContent.terms.updatedAt,
   privacy: legalContent.privacy.updatedAt,
 } as const;
@@ -17,5 +18,5 @@ export const consentCopy = {
   /** 注文画面: 現在の版に同意済み */
   checkoutNotice: "ご注文の確定により、利用規約とプライバシーポリシーに同意したものとします。",
   /** 出店申請 */
-  applicationLabel: "利用規約（生産者に関する定めを含む）とプライバシーポリシーに同意して申請する",
+  applicationLabel: "利用規約・出店規約とプライバシーポリシーに同意して申請する",
 } as const;

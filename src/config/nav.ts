@@ -68,7 +68,7 @@ export const routes = {
   resetPassword: "/reset-password",
   twoFactor: "/two-factor",
   twoFactorSetup: "/two-factor/setup",
-  legal: { tokushoho: "/legal/tokushoho", operator: "/legal/operator", terms: "/legal/terms", privacy: "/legal/privacy" },
+  legal: { tokushoho: "/legal/tokushoho", operator: "/legal/operator", terms: "/legal/terms", producer: "/legal/producer", privacy: "/legal/privacy" },
   mypage: {
     root: "/mypage",
     orders: "/mypage/orders",
@@ -161,6 +161,7 @@ export const footerNav: NavGroup[] = [
     title: "生産者のみなさまへ",
     items: [
       { title: "出店のご案内", href: routes.join },
+      { title: "出店規約", href: routes.legal.producer },
       { title: "生産者ログイン", href: `${routes.login}?next=${routes.farmer.root}` },
     ],
   },
