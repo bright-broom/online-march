@@ -11,7 +11,8 @@ export const siteConfig = {
   region: "兵庫県南あわじ市",
   themeColor: { light: "#fbf7ef", dark: "#141312" },
   contact: {
-    email: "hello@awaji-marche.example",
+    /** 公開リポジトリの履歴に個人のアドレスを残さないよう、値は環境変数に置く（ビルド時に埋め込まれる） */
+    email: process.env.NEXT_PUBLIC_CONTACT_EMAIL || "hello@awaji-marche.example",
     phone: "0799-00-0000",
     hours: "平日 9:00〜17:00（土日祝・収穫繁忙期を除く）",
   },

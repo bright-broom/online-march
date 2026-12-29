@@ -13,6 +13,8 @@ const schema = z.object({
   BETTER_AUTH_SECRET: z.string().min(16).default("dev-secret-change-me-in-production-please"),
   BETTER_AUTH_URL: z.string().url().optional(),
   NEXT_PUBLIC_SITE_URL: z.string().url().optional(),
+  /** お客さま向けの問い合わせ先。画面では src/config/site.ts が読む。ここでは書き間違いをビルドで止める */
+  NEXT_PUBLIC_CONTACT_EMAIL: z.string().email().optional(),
   STRIPE_SECRET_KEY: z.string().optional(),
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
   /** Signing secret of the "Connected accounts" event destination (account.updated). */

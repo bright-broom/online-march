@@ -243,7 +243,7 @@ export async function getGoLiveChecks(): Promise<GoLiveCheck[]> {
       key: "legal",
       label: "特定商取引法の表記・運営者情報",
       state: placeholders.length ? "blocker" : "ready",
-      detail: placeholders.length ? `${placeholders.join("・")}が仮の値です（src/config/site.ts）` : "実データが設定されています",
+      detail: placeholders.length ? `${placeholders.join("・")}が仮の値です（src/config/site.ts。問い合わせメールは環境変数 NEXT_PUBLIC_CONTACT_EMAIL）` : "実データが設定されています",
     },
     { key: "legal-docs", label: "利用規約・プライバシーポリシー", ...checkLegalDocs(legalDraft, legalContent) },
   ];

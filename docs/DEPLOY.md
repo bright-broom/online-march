@@ -25,6 +25,7 @@ npm run dev        # http://localhost:3000
 | `DATABASE_URL` | ✅ | Neon（pooled） |
 | `BETTER_AUTH_SECRET` | ✅ | `openssl rand -base64 32`。**変えると登録済みの振込先口座番号が読めなくなる**（暗号鍵を兼ねる, #20）。変えたら生産者に口座を登録し直してもらう |
 | `BETTER_AUTH_URL` / `NEXT_PUBLIC_SITE_URL` | ✅ | 本番URL（https://…） |
+| `NEXT_PUBLIC_CONTACT_EMAIL` | 本番 | 問い合わせ先。フッター・特商法の表記・メールの末尾に出る。変更には再デプロイが必要 |
 | `CRON_SECRET` | ✅ | 任意の長い文字列（Vercel Cron が送信） |
 | `STRIPE_SECRET_KEY` | 本番 | 未設定ならデモ決済。まずテストキー（sk_test_）で検証 |
 | `STRIPE_WEBHOOK_SECRET` | 本番 | 送信先①「自分のアカウント」: `checkout.session.{completed,async_payment_succeeded,expired,async_payment_failed}` |
