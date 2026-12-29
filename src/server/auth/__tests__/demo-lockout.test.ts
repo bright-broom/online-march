@@ -24,4 +24,24 @@ describe("demo accounts after go-live", () => {
     await expect(signIn("admin@demo.awaji")).rejects.toMatchObject({ status: "UNAUTHORIZED" });
     vi.unstubAllEnvs();
   });
+
+  it("drops sessions opened before demo mode was turned off, and keeps other members signed in", async () => {
+    const sessionFor = async (email: string) => {
+      vi.resetModules();
+      const { auth } = await import("../auth");
+      vi.spyOn(auth.api, "getSession").mockResolvedValue({
+        session: {},
+        user: { id: "u1", name: "テスト", email, role: "admin", twoFactorEnabled: true },
+      } as never);
+      const { getSessionUser } = await import("../session");
+      return getSessionUser();
+    };
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_live_dummy");
+    vi.stubEnv("DEMO_MODE", "true");
+    expect(await sessionFor("admin@demo.awaji")).toMatchObject({ email: "admin@demo.awaji" });
+    vi.stubEnv("DEMO_MODE", "false");
+    expect(await sessionFor("admin@demo.awaji")).toBeNull();
+    expect(await sessionFor("owner@awaji-marche.jp")).toMatchObject({ email: "owner@awaji-marche.jp" });
+    vi.unstubAllEnvs();
+  });
 });
