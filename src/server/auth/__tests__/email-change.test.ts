@@ -74,6 +74,46 @@ describe("メールアドレスの変更", () => {
     expect((await auth.api.signInEmail({ body: { email: fixed, password }, headers: headers(), asResponse: true })).status).toBe(200);
   });
 
+  it("メールのリンク（画面へ戻る形）で開いても、本人がログイン中なら確認済みになる", async () => {
+    const typo = `tpyo2-${Date.now()}@awaji-test.jp`;
+    const fixed = `fixed2-${Date.now()}@awaji-test.jp`;
+    const cookie = await signUpAndIn(typo);
+    await auth.api.changeEmail({ body: { newEmail: fixed, callbackURL: "/mypage/settings?email=done" }, headers: headers(cookie) });
+    const url = new URL("http://localhost:3000/api/auth/verify-email");
+    url.searchParams.set("token", tokenFrom(lastMailTo(fixed)!));
+    url.searchParams.set("callbackURL", "/mypage/settings?email=done");
+
+    const res = await auth.handler(new Request(url, { headers: headers(cookie) }));
+
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).not.toContain("error");
+    expect((await userBy(fixed))!.emailVerified).toBe(true);
+  });
+
+  it("ログインしていない人がリンクを開いても、確認済みにはならない（他人のアドレスを確認済みにさせない）", async () => {
+    const attacker = `attacker-${Date.now()}@awaji-test.jp`;
+    const victim = `victim-${Date.now()}@awaji-test.jp`;
+    const cookie = await signUpAndIn(attacker);
+    await auth.api.changeEmail({ body: { newEmail: victim }, headers: headers(cookie) });
+
+    await auth.api.verifyEmail({ query: { token: tokenFrom(lastMailTo(victim)!) }, headers: headers() });
+
+    expect((await userBy(victim))!.emailVerified).toBe(false);
+  });
+
+  it("別の会員がログイン中に開いたリンクでは、アドレスも確認状態も変わらない", async () => {
+    const attacker = `attacker2-${Date.now()}@awaji-test.jp`;
+    const target = `target-${Date.now()}@awaji-test.jp`;
+    const attackerCookie = await signUpAndIn(attacker);
+    const otherCookie = await signUpAndIn(`other-${Date.now()}@awaji-test.jp`);
+    await auth.api.changeEmail({ body: { newEmail: target }, headers: headers(attackerCookie) });
+
+    await expect(auth.api.verifyEmail({ query: { token: tokenFrom(lastMailTo(target)!) }, headers: headers(otherCookie) })).rejects.toBeDefined();
+
+    expect(await userBy(target)).toBeUndefined();
+    expect((await userBy(attacker))!.emailVerified).toBe(false);
+  });
+
   it("ほかの会員のアドレスには変えられず、そのことも外に漏らさない", async () => {
     const mine = `mine-${Date.now()}@awaji-test.jp`;
     const cookie = await signUpAndIn(mine);

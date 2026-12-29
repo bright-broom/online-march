@@ -1,8 +1,9 @@
 import "server-only";
 import { betterAuth } from "better-auth";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import { verifyJWT } from "better-auth/crypto";
 import { nextCookies } from "better-auth/next-js";
 import { twoFactor } from "better-auth/plugins";
 import { consentCopy } from "@/config/consent";
@@ -153,6 +154,21 @@ export const auth = betterAuth({
       if (email && isDemoEmail(email)) {
         throw new APIError("UNAUTHORIZED", { message: "このアカウントは無効です" });
       }
+    }),
+    /**
+     * アドレス変更のリンクを、変更した本人がログイン中に開いたら「確認済み」にする（#16）。
+     * Better Auth 1.7.16 からは変更前の確認状態のままになる。他人が自分のアカウントのアドレスを誰かのアドレスに変え、
+     * 届いた人がリンクを開いてしまうと、他人のアカウントが「確認済み」になるため。だからログインしていない人が
+     * 開いたときは確認済みにしない（アカウント設定から確認メールを再送できる）。
+     */
+    after: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== "/verify-email" || typeof ctx.query?.token !== "string") return;
+      const token = await verifyJWT<{ updateTo?: string; requestType?: string; userId?: string }>(ctx.query.token, ctx.context.secret);
+      if (token?.requestType !== "change-email-verification" || !token.userId || !token.updateTo) return;
+      const s = await getSessionFromCtx(ctx);
+      if (s?.user.id !== token.userId) return;
+      // 実際に切り替わったアドレスのときだけ（リンクが無効なら email は変わっていない）
+      await db.update(user).set({ emailVerified: true }).where(and(eq(user.id, token.userId), eq(user.email, token.updateTo)));
     }),
   },
   plugins: [
